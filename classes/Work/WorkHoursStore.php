@@ -315,6 +315,25 @@ class WorkHoursStore
     }
 
     /**
+     * Anzahl Eintraege und Stunden je Mitglied und Status im Leistungsjahr.
+     * @return array<int, array<string, array{count: int, hours: float}>> usr_id => Status => Werte
+     */
+    public static function statsByUser(int $year): array
+    {
+        global $gDb, $gCurrentOrgId;
+        self::ensureTable();
+
+        $stats = array();
+        $statement = $gDb->queryPrepared('SELECT mfw_usr_id, mfw_status, COUNT(*) AS cnt, SUM(mfw_hours) AS hours FROM ' . self::table() . '
+            WHERE mfw_org_id = ? AND mfw_year = ? GROUP BY mfw_usr_id, mfw_status', array((int) $gCurrentOrgId, $year));
+        while ($row = $statement->fetch()) {
+            $status = (string) ($row['mfw_status'] ?? '') !== '' ? (string) $row['mfw_status'] : self::STATUS_ATTENDED;
+            $stats[(int) $row['mfw_usr_id']][$status] = array('count' => (int) $row['cnt'], 'hours' => round((float) $row['hours'], 2));
+        }
+        return $stats;
+    }
+
+    /**
      * Jahre mit Eintraegen, neueste zuerst.
      * @return array<int, int>
      */

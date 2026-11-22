@@ -1,6 +1,6 @@
 # Datenstruktur des Plugins Mitgliedsbeitrag
 
-Stand: Version 6.10.0 (21.11.2026). Beschreibt, welche Tabellen, Profilfelder, Einstellungen und Dateien das Plugin
+Stand: Version 6.11.0 (22.11.2026). Beschreibt, welche Tabellen, Profilfelder, Einstellungen und Dateien das Plugin
 anlegt und was darin steht.
 
 Allgemeines:

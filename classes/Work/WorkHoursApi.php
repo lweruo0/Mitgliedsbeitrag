@@ -15,6 +15,9 @@
  *    von der Zugriffsrolle; Korrekturen danach nur in Admidio.
  *  - Betraege werden nicht ausgegeben, nur Stunden.
  *
+ * Jahresuebersicht: overview() liefert Soll, Ist, Fehlstunden und die Anzahl Eintraege je Status fuer alle Mitglieder
+ * des Leistungsjahres (gleiche Rechte wie beim Schreiben, weil sie alle Mitglieder betrifft).
+ *
  * Sollstunden: writeTarget() setzt das Profilfeld "Sollstunden Arbeitsdienst" (ADTARGET<org>) wie die
  * Seite "Sollstunden abgleichen" beim manuellen Setzen (gleiche Rechte wie beim Schreiben von Stunden).
  *
@@ -81,6 +84,81 @@ final class WorkHoursApi
             'target_hours' => $target,
             'years' => self::summarize($entries, $years, $target, $locked)
         );
+    }
+
+    /**
+     * Jahresuebersicht aller Mitglieder des Leistungsjahres (Mitglied in mindestens einer Rolle der Organisation im
+     * Jahr) und aller, die im Jahr Eintraege haben. target_hours ist das Profilfeld "Sollstunden Arbeitsdienst".
+     *
+     * Jedes Mitglied: usr_id (nur fuer die aufrufende Schnittstelle), user_uuid, target_hours, done_hours (nur
+     * teilgenommen), missing_hours, entries (Anzahl), status (Anzahl je Status).
+     *
+     * @return array{year: int, locked: bool, members: array<int, array<string, mixed>>}
+     */
+    public static function overview(int $year): array
+    {
+        global $gDb, $gProfileFields, $gCurrentOrgId;
+
+        self::assertWriteAllowed();
+        self::assertYear($year);
+
+        $users = array();
+        $statement = $gDb->queryPrepared('SELECT DISTINCT u.usr_id, u.usr_uuid
+                  FROM ' . TBL_MEMBERS . ' AS mem
+            INNER JOIN ' . TBL_ROLES . ' AS rol ON rol.rol_id = mem.mem_rol_id AND rol.rol_valid = true
+            INNER JOIN ' . TBL_CATEGORIES . ' AS cat ON cat.cat_id = rol.rol_cat_id AND (cat.cat_org_id = ? OR cat.cat_org_id IS NULL)
+            INNER JOIN ' . TBL_USERS . ' AS u ON u.usr_id = mem.mem_usr_id AND u.usr_valid = true
+                 WHERE mem.mem_begin <= ? AND mem.mem_end >= ? AND cat.cat_type = \'ROL\'', array(
+            (int) $gCurrentOrgId,
+            sprintf('%04d-12-31', $year),
+            sprintf('%04d-01-01', $year)
+        ));
+        while ($row = $statement->fetch()) {
+            $users[(int) $row['usr_id']] = (string) $row['usr_uuid'];
+        }
+
+        $stats = WorkHoursStore::statsByUser($year);
+        $missingIds = array_diff(array_keys($stats), array_keys($users));
+        if (count($missingIds) > 0) {
+            $statement = $gDb->queryPrepared('SELECT usr_id, usr_uuid FROM ' . TBL_USERS . ' WHERE usr_valid = true AND usr_id IN (' . implode(',', array_fill(0, count($missingIds), '?')) . ')', array_values($missingIds));
+            while ($row = $statement->fetch()) {
+                $users[(int) $row['usr_id']] = (string) $row['usr_uuid'];
+            }
+        }
+
+        $targets = array();
+        $usfId = (int) $gProfileFields->getProperty(WorkProfileFields::targetField((int) $gCurrentOrgId), 'usf_id');
+        if ($usfId > 0) {
+            $statement = $gDb->queryPrepared('SELECT usd_usr_id, usd_value FROM ' . TBL_USER_DATA . ' WHERE usd_usf_id = ?', array($usfId));
+            while ($row = $statement->fetch()) {
+                $value = trim(str_replace(',', '.', (string) $row['usd_value']));
+                if (is_numeric($value)) {
+                    $targets[(int) $row['usd_usr_id']] = round((float) $value, 2);
+                }
+            }
+        }
+
+        $members = array();
+        foreach ($users as $usrId => $uuid) {
+            $byStatus = $stats[$usrId] ?? array();
+            $done = round((float) ($byStatus[WorkHoursStore::STATUS_ATTENDED]['hours'] ?? 0), 2);
+            $target = $targets[$usrId] ?? null;
+            $counts = array();
+            foreach (WorkHoursStore::STATUSES as $status) {
+                $counts[$status] = (int) ($byStatus[$status]['count'] ?? 0);
+            }
+            $members[] = array(
+                'usr_id' => $usrId,
+                'user_uuid' => $uuid,
+                'target_hours' => $target,
+                'done_hours' => $done,
+                'missing_hours' => ($target === null) ? null : WorkRules::missingHours($target, $done),
+                'entries' => array_sum($counts),
+                'status' => $counts,
+            );
+        }
+
+        return array('year' => $year, 'locked' => WorkYearLock::isLocked($year), 'members' => $members);
     }
 
     // ------------------------------------------------------------------

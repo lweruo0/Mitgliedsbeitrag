@@ -63,7 +63,8 @@ Sichtbar für das Mitglied selbst, die Zugriffsrolle und alle, die Arbeitsdienst
   Profilfelder (WorkProfileFields), Abrechnung (WorkBillingPlanner), Jahressperre (WorkYearLock).
 - `classes/Work/WorkHoursApi.php`: Schnittstelle für andere Plugins (z. B. WpUserSync): Stunden eines
   Mitglieds per UUID lesen (`read`), anlegen/ändern (`write`) und löschen (`delete`), Sollstunden setzen
-  (`writeTarget`, Profilfeld ADTARGET). Eintrag mit `status` (Standard `teilgenommen`); Ändern nur des Status
+  (`writeTarget`, Profilfeld ADTARGET), Jahresübersicht aller Mitglieder (`overview`, ab 6.11.0: Soll, Ist,
+  Fehlstunden, Anzahl Einträge je Status; gleiche Rechte wie beim Schreiben). Eintrag mit `status` (Standard `teilgenommen`); Ändern nur des Status
   (z. B. `angemeldet` → `teilgenommen` mit `hours`) per `id`. Mit Status prüft `check_duplicates` nur Datum und
   Einsatz, damit ein Statuswechsel keinen zweiten Eintrag erzeugt. Es gelten dieselben
   Regeln wie auf „Arbeitsdienst erfassen“: Recht über die Zugriffsrolle oder den Menüpunkt, Mitglied im
