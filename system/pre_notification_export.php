@@ -151,8 +151,9 @@ foreach ($_SESSION['pMembershipFee']['checkedArray'] as $UserId => $dummy)
     $columnValues[] = $user->getValue('MANDATEDATE'.$gCurrentOrgId);
     $columnValues[] = $user->getValue('MANDATEID'.$gCurrentOrgId);
     $columnValues[] = $user->getValue($mfScope->field(CollectionScope::FIELD_DUEDATE));
-    $columnValues[] = $user->getValue($mfScope->field(CollectionScope::FIELD_FEE));
-    $columnValues[] = $user->getValue($mfScope->field(CollectionScope::FIELD_TEXT));
+    // ab 6.15.0 Beitrag und Text aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md); Faelligkeit noch aus dem Profil
+    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_FEE);
+    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_TEXT);
     
     if ($exportMode === 'csv')
     {

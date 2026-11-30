@@ -141,7 +141,8 @@ elseif ($getMode == 'delete_date')
             {
                 $user->readDataById($userId);
             
-                if (strlen($user->getValue($mfScope->field(CollectionScope::FIELD_PAID))) > 0)
+                // ab 6.15.0 bezahlt laut Buchungshistorie (oder noch laut Profil)
+                if (mf_work_value($mfScope, (int) $userId, CollectionScope::FIELD_PAID) !== '' || strlen((string) $user->getValue($mfScope->field(CollectionScope::FIELD_PAID))) > 0)
                 {
                     // Bezahlt-Datum loeschen, eingezogene Positionen zuruecksetzen und Profilfelder wiederherstellen
                     $notReverted = $bookingService->revertPaid($user);
@@ -188,43 +189,27 @@ else
     
     $membersListFields = array_filter($pPreferences->config['columnconfig']['payments_fields']);            //array_filter: löschen leerer Einträge, falls das Setup fehlgeschlagen ist 
 
-    $membersListSqlCondition = 'AND mem_usr_id IN (SELECT DISTINCT usr_id
-        FROM '. TBL_USERS. '
-        LEFT JOIN '. TBL_USER_DATA. ' AS paid
-          ON paid.usd_usr_id = usr_id
-         AND paid.usd_usf_id = '. $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_PAID), 'usf_id'). '
-        LEFT JOIN '. TBL_USER_DATA. ' AS fee
-          ON fee.usd_usr_id = usr_id
-         AND fee.usd_usf_id = '. $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_FEE), 'usf_id'). '
-         		
-        LEFT JOIN '. TBL_MEMBERS. ' AS mem
-          ON '.getContributionYearCondition('mem.').'
-         AND mem.mem_usr_id  = usr_id
-         		
-       WHERE fee.usd_value IS NOT NULL ';
-    
-    if ($getMembersShow == 1)                   // Nur Benutzer anzeigen, bei denen ein Bezahlt-Datum vorhanden ist
-    {
-    	$membersListSqlCondition .= ' AND paid.usd_value IS NOT NULL ) ';
-    }
-    elseif ($getMembersShow == 2)				// Nur Benutzer anzeigen, bei denen kein Bezahlt-Datum vorhanden ist
-    {
-    	$membersListSqlCondition .= ' AND paid.usd_value IS NULL ) ';
-    }
-    elseif ($getMembersShow == 3 || $getMembersShow == 4)	// mit offenem Betrag (offene oder exportierte Positionen); 4 = nur Ueberweiser
-    {
-        BookingStore::ensureTables();
-        $membersListSqlCondition .= ' AND usr_id IN (SELECT mfb_usr_id FROM ' . BookingStore::bookingsTable() . '
-            WHERE mfb_org_id = ' . (int) $gCurrentOrgId . '
-              AND ' . $mfScope->sourceSqlCondition() . '
-              AND mfb_status IN (\'' . BookingStore::STATUS_OPEN . '\', \'' . BookingStore::STATUS_EXPORTED . '\')) ) ';
-    }
-    else 										// Alle Benutzer anzeigen
-    {
-    	$membersListSqlCondition .= ' ) ';
-    }
-    
+    // ab 6.15.0 aus der Buchungshistorie statt aus den Profilfeldern Beitrag/Bezahlt (docs/konzept-ohne-profilfelder.md):
+    // gezeigt werden Mitglieder mit offenen oder exportierten Positionen (alle Jahre) oder mit eingezogenen
+    // Positionen im gewaehlten Jahr; "bezahlt"/"nicht bezahlt" nach dem berechneten Stand (mf_work_values())
+    BookingStore::ensureTables();
+    $membersListSqlCondition = 'AND mem_usr_id IN (SELECT mfb_usr_id FROM ' . BookingStore::bookingsTable() . '
+        WHERE mfb_org_id = ' . (int) $gCurrentOrgId . '
+          AND ' . $mfScope->sourceSqlCondition() . '
+          AND (mfb_status IN (\'' . BookingStore::STATUS_OPEN . '\', \'' . BookingStore::STATUS_EXPORTED . '\')'
+        . ($getMembersShow == 3 || $getMembersShow == 4 ? '' : ' OR (mfb_status = \'' . BookingStore::STATUS_COLLECTED . '\' AND mfb_year = ' . (int) mf_selected_year($mfScope) . ')') . ')) ';
+
     $membersList = list_members($membersListFields, $membersListRols, $membersListSqlCondition);
+    if ($getMembersShow == 1 || $getMembersShow == 2) {
+        // 1 = nur bezahlt, 2 = nur nicht bezahlt
+        $paidValues = mf_work_values($mfScope, array_keys($membersList));
+        foreach (array_keys($membersList) as $member) {
+            $isPaid = ($paidValues[(int) $member]['paid'] ?? '') !== '';
+            if ($isPaid !== ($getMembersShow == 1)) {
+                unset($membersList[$member]);
+            }
+        }
+    }
     if ($getMembersShow == 4 && count($membersList) > 0) {
         // 4.1 zeigt standardmaessig nur die Tabelle "Ueberweisung" (ohne Mandat oder per "Verschieben")
         $membersList = array_intersect_key($membersList, mf_paymethod_transfer_users($mfScope, array_keys($membersList)));

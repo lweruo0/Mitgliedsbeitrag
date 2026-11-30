@@ -2,7 +2,7 @@
 
 Stand: 30.10.2026 · umgesetzt in Version 6.1.0, SEPA-Dateien speichern und teilen in Version 6.2.0
 
-Jede Beitragsforderung wird als **Buchungsposition je Mitglied, Beitragsrolle und Beitragsjahr** in einer eigenen Tabelle gespeichert. Diese Tabelle ist zugleich die Historie und die Grundlage für eine Neuberechnung, die bereits eingezogene Rollen überspringt. Die bisherigen Profilfelder (Beitrag, Beitragstext, Fälligkeitsdatum, Bezahlt, Sequenztyp) bleiben als Arbeitsfelder für den laufenden Einzug erhalten; SEPA-Export, Vorabinformation und Rechnung lesen sie wie bisher.
+Jede Beitragsforderung wird als **Buchungsposition je Mitglied, Beitragsrolle und Beitragsjahr** in einer eigenen Tabelle gespeichert. Diese Tabelle ist zugleich die Historie und die Grundlage für eine Neuberechnung, die bereits eingezogene Rollen überspringt. Die bisherigen Profilfelder (Beitrag, Beitragstext, Fälligkeitsdatum, Bezahlt, Sequenztyp) bleiben als Arbeitsfelder für den laufenden Einzug erhalten. **Ab 6.15.0** werden Beitrag, Beitragstext und Bezahlt nicht mehr gelesen, sondern aus den Positionen berechnet (`Bookings\MemberAccount`); Fälligkeit und Sequenztyp liest das Plugin noch aus dem Profil. Mit 7.0 entfallen die Felder (siehe `docs/konzept-ohne-profilfelder.md`).
 
 ## Ziel und Anforderungen
 
@@ -94,7 +94,7 @@ Rücklastschriftgebühren und Kleinbeträge: „Position hinzufügen“ in der H
 
 ### Abweichungen im Profilfeld Beitrag
 
-Wird das Profilfeld Beitrag von Hand geändert, legt der SEPA-Export bzw. „Datum speichern“ automatisch eine manuelle Position „Korrektur Profilfeld Beitrag“ (bzw. „Beitrag (Profilfeld)“ ohne Positionen) über die Differenz an. So zeigt die Historie immer genau den eingezogenen Betrag.
+Bis 6.14.0 legten SEPA-Export bzw. „Datum speichern“ bei einem von Hand geänderten Profilfeld Beitrag eine Ausgleichsposition an. Ab 6.15.0 gilt der Betrag der Positionen; „Datum speichern“ legt keine Ausgleichsposition mehr an. Abweichungen zwischen Profil und Positionen zeigt die Prüfung „Profilfelder ↔ Buchungshistorie“ unter 1.0 Prüfungen.
 
 ## Anzeige
 

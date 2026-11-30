@@ -38,7 +38,7 @@ $mfScope = mf_collection_scope();
 $beitrag = analyse_mem($mfScope);
 $sum = 0;
 
-$page->addHtml(openGroupBox('members_contribution', $gL10n->get('PLG_MEMBERSHIPFEE_MEMBERS_CONTRIBUTION')));
+$page->addHtml(openGroupBox('members_contribution', $gL10n->get('PLG_MEMBERSHIPFEE_MEMBERS_CONTRIBUTION') . ' ' . (int) $beitrag['year']));
 
 $datatable = false;
 $hoverRows = true;

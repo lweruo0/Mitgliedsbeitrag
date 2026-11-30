@@ -9,6 +9,8 @@ Since version 6.4.0 the plugin includes the work service (Arbeitsdienst): target
 
 Since version 6.12.0 the recalculation (Beiträge berechnen) has a member selection next to the role selection, e.g. to calculate a new member in advance so it is not forgotten for the next collection. Since version 6.13.0 the same member selection is available when billing the work service (Arbeitsdienst abrechnen).
 
+Since version 6.15.0 contribution, contribution text and paid state are calculated from the booking history (class `Bookings\MemberAccount`) instead of being read from the profile fields; the analysis shows the selected year. The profile fields are still written until version 7.0. The new check "Profile fields ↔ booking history" under 1.0 Prüfungen lists members whose profile differs from their booking items; clear it before the next collection. Due date and sequence type are still read from the profile.
+
 Since version 6.14.0 the contribution year is chosen at the top of the membership fee pages (buttons like the service year of the work service) and applies to the current session only; the setting is now just the year the plugin starts with, so switching to last year to correct a booking no longer changes the year for other users. The service year chosen on the work service pages is kept for the session as well. Stored SEPA files are kept for the current and the previous calendar year. See `docs/konzept-ohne-profilfelder.md` (German), section L.
 
 Since version 6.10.0 every work entry has a status (registered, attended, excused, unexcused); only attended entries have hours and count as done.

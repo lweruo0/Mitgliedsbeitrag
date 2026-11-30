@@ -133,10 +133,12 @@ foreach ($_SESSION['pMembershipFee']['checkedArray'] as $UserId => $dummy)
     $columnValues[] = $user->getValue('POSTCODE');
     $columnValues[] = $user->getValue('CITY');
     $columnValues[] = $user->getValue('EMAIL');
-    $columnValues[] = $user->getValue($mfScope->field(CollectionScope::FIELD_FEE));
-    $columnValues[] = $user->getValue($mfScope->field(CollectionScope::FIELD_TEXT));
+    // ab 6.15.0 Beitrag und Text aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md)
+    $fee = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_FEE);
+    $columnValues[] = $fee;
+    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_TEXT);
         
-    $sum += $user->getValue($mfScope->field(CollectionScope::FIELD_FEE));
+    $sum += (float) $fee;
     $columnValues[] = $sum;
     $invoice = $latestInvoice[(int) $UserId] ?? null;
     $columnValues[] = $invoice['mfi_invoice_no'] ?? '';

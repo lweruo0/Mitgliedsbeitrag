@@ -38,8 +38,13 @@ echo '<h3>'.$gL10n->get('PLG_MEMBERSHIPFEE_MEMBERSHIP_FEE').'</h3>';
 if ($gValidLogin && isUserAuthorized())
 {
     $user = new User($gDb, $gProfileFields, $gCurrentUserId);
-    
-    if (empty($user->getValue('FEE'.$gCurrentOrgId)))
+    // ab 6.15.0 Beitrag, Text und Bezahlt aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md); Faelligkeit noch aus dem Profil
+    $mfScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::membership((int) $gCurrentOrgId);
+    $mfFee = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_FEE, true);
+    $mfText = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_TEXT);
+    $mfPaid = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_PAID, true);
+
+    if ($mfFee === '')
     {
         echo $gL10n->get('PLG_MEMBERSHIPFEE_OVERVIEW_NO_DATA', array($user->getValue('FIRST_NAME'), $user->getValue('LAST_NAME')));
     }
@@ -48,15 +53,15 @@ if ($gValidLogin && isUserAuthorized())
         // create a static form
         $form = new HtmlForm('plugin-membership_fee-static-form', '#', null, array('type' => 'vertical', 'setFocus' => false));
         
-        $form->addStaticControl('plg_membership_fee_overview_fee', $gL10n->get('PLG_MEMBERSHIPFEE_FEE'), $user->getValue('FEE'.$gCurrentOrgId).' '.$gSettingsManager->getString('system_currency'));
+        $form->addStaticControl('plg_membership_fee_overview_fee', $gL10n->get('PLG_MEMBERSHIPFEE_FEE'), $mfFee.' '.$gSettingsManager->getString('system_currency'));
         
-        if (!empty($user->getValue('CONTRIBUTORY_TEXT'.$gCurrentOrgId)))
+        if ($mfText !== '')
         {
-            $form->addStaticControl('plg_membership_fee_overview_contributory_text', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTORY_TEXT'), $user->getValue('CONTRIBUTORY_TEXT'.$gCurrentOrgId));
+            $form->addStaticControl('plg_membership_fee_overview_contributory_text', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTORY_TEXT'), $mfText);
         }
-        if (!empty($user->getValue('PAID'.$gCurrentOrgId)))
+        if ($mfPaid !== '')
         {
-            $form->addStaticControl('plg_membership_fee_overview_paid', $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON'), $user->getValue('PAID'.$gCurrentOrgId));
+            $form->addStaticControl('plg_membership_fee_overview_paid', $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON'), $mfPaid);
         }
         if (!empty($user->getValue('DUEDATE'.$gCurrentOrgId)))
         {

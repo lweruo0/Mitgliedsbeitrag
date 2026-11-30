@@ -658,9 +658,14 @@ if ($getMode === 'print_check' || $getMode === 'print') {
 
             list($sql, $queryParams) = $prenotSql($method);
             $statement = $gDb->queryPrepared($sql, $queryParams);
+            // ab 6.15.0 Beitrag aus der Buchungshistorie statt aus dem Profilfeld (docs/konzept-ohne-profilfelder.md)
+            $prenotRows = $statement->fetchAll();
+            $prenotValues = mf_work_values($mfScope, array_column($prenotRows, 'usr_id'));
 
             // show rows with all organization users
-            while ($usr = $statement->fetch()) {
+            foreach ($prenotRows as $usr) {
+                $prenotAmount = $prenotValues[(int) $usr['usr_id']]['amount'] ?? null;
+                $usr['beitrag'] = $prenotAmount === null ? '' : number_format((float) $prenotAmount, 2, '.', '');
                 $summaryUserIds[] = (int) $usr['usr_id'];
                 $summaryFeeTotal += normalize_fee($usr['beitrag']);
                 $addressText = ' ';

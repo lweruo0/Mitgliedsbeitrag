@@ -329,12 +329,29 @@ class BookingService
      */
     private function nameSuffix(User $user): string
     {
+        return $this->nameSuffixFor((string) $user->getValue('DEBTOR'), (string) $user->getValue('FIRST_NAME'), (string) $user->getValue('LAST_NAME'));
+    }
+
+    /**
+     * Beitragstext aus Positionen, wie ihn syncWorkFields() ins Profil schreibt (fuer die berechneten Werte ab 6.15.0).
+     *
+     * @param array<int, array<string, mixed>> $positions
+     */
+    public function workText(array $positions, string $debtor, string $first, string $last): string
+    {
+        if (count($positions) === 0) {
+            return '';
+        }
+        return ContributionPlanner::buildWorkFields($positions, $this->getPrefix(), (string) ($this->config['Beitrag']['beitrag_role_separator'] ?? ''),
+            $this->nameSuffixFor($debtor, $first, $last))['text'];
+    }
+
+    private function nameSuffixFor(string $debtor, string $first, string $last): string
+    {
         if (empty($this->config['Beitrag']['beitrag_textmitnam'])) {
             return '';
         }
-        $debtor = trim((string) $user->getValue('DEBTOR'));
-        $first = (string) $user->getValue('FIRST_NAME');
-        $last = (string) $user->getValue('LAST_NAME');
+        $debtor = trim($debtor);
         if ($debtor === '' || $debtor === $last . ' ' . $first || $debtor === $first . ' ' . $last) {
             return '';
         }
@@ -573,10 +590,7 @@ class BookingService
         $orgId = (int) $gCurrentOrgId;
         $usrId = (int) $user->getValue('usr_id');
 
-        if ((string) $user->getValue($this->field(CollectionScope::FIELD_PAID)) !== '') {
-            return false;
-        }
-
+        // ab 6.15.0 entscheidet nicht mehr das Profilfeld Bezahlt, sondern ob noch exportierte oder offene Positionen da sind
         $positions = $this->scopedPositions($usrId);
         $exported = array();
         $open = array();
@@ -597,24 +611,11 @@ class BookingService
             }
             $this->updateRunStatus(array_unique(array_filter(array_column($exported, 'mfb_run_id'))), $date);
         } elseif ($runId === null) {
-            // Zahlung ohne SEPA-Datei (Ueberweisung): offene Positionen mit Einzug MAN
-            $fee = round((float) str_replace(',', '.', (string) $user->getValue($this->field(CollectionScope::FIELD_FEE))), 2);
-            $sum = 0.0;
-            foreach ($open as $position) {
-                $sum += (float) $position['mfb_amount'];
-            }
-            $difference = round($fee - $sum, 2);
-            if (abs($difference) >= 0.005) {
-                $newId = BookingStore::insert(array(
-                    'mfb_usr_id' => $usrId,
-                    'mfb_year' => $this->positionYear($open),
-                    'mfb_source' => $this->scope->manualSource(),
-                    'mfb_rol_name' => count($open) === 0 ? self::LABEL_PROFILE_FEE : self::LABEL_PROFILE_CORRECTION,
-                    'mfb_amount' => $difference,
-                    'mfb_text' => (string) $user->getValue($this->field(CollectionScope::FIELD_TEXT)),
-                    'mfb_status' => BookingStore::STATUS_OPEN
-                ));
-                $open[] = BookingStore::find($newId);
+            // Zahlung ohne SEPA-Datei (Ueberweisung): offene Positionen mit Einzug MAN. Ab 6.15.0 ohne Ausgleich gegen
+            // das Profilfeld Beitrag – angezeigt und eingezogen wird der Betrag der Positionen; Abweichungen zeigt
+            // der Abgleich unter 1.0 Pruefungen (docs/konzept-ohne-profilfelder.md)
+            if (count($open) === 0) {
+                return false;
             }
             foreach ($open as $position) {
                 BookingStore::update((int) $position['mfb_id'], array(
@@ -748,7 +749,11 @@ class BookingService
         global $gCurrentOrgId;
         $orgId = (int) $gCurrentOrgId;
         $usrId = (int) $user->getValue('usr_id');
-        $paidDate = (string) $user->getValue($this->field(CollectionScope::FIELD_PAID), 'Y-m-d');
+        // ab 6.15.0: Bezahlt-Datum aus der Buchungshistorie (letzter Einzug im gewaehlten Jahr), sonst wie bisher aus dem Profil
+        $paidDate = mf_work_value($this->scope, $usrId, CollectionScope::FIELD_PAID);
+        if ($paidDate === '') {
+            $paidDate = (string) $user->getValue($this->field(CollectionScope::FIELD_PAID), 'Y-m-d');
+        }
         $messages = array();
 
         $positions = $this->scopedPositions($usrId);

@@ -12,7 +12,9 @@ use Admidio\Infrastructure\Utils\SecurityUtils;
 use Admidio\Infrastructure\Utils\StringUtils;
 use Admidio\Roles\Entity\RolesRights;
 use Admidio\Users\Entity\User;
+use Plugins\MembershipFee\classes\Bookings\BookingService;
 use Plugins\MembershipFee\classes\Bookings\BookingStore;
+use Plugins\MembershipFee\classes\Bookings\MemberAccount;
 use Plugins\MembershipFee\classes\Bookings\CollectionScope;
 use Plugins\MembershipFee\classes\Bookings\YearChoice;
 use Plugins\MembershipFee\classes\Config\ConfigTable;
@@ -730,9 +732,11 @@ function list_members_in_year($roleId, $year)
  *            oder Schalter aktiv/ehem <br/>
  * @param string $conditions
  *            SQL-String als zusaetzlicher Filter von $members, z.B. 'AND usd_usf_id = 78'
+ * @param bool $raw
+ *            true = Profilwerte von Beitrag, Beitragstext und Bezahlt (Abgleich); sonst berechnete Werte (ab 6.15.0)
  * @return array $members
  */
-function list_members($fields, $rols = array(), $conditions = '')
+function list_members($fields, $rols = array(), $conditions = '', bool $raw = false)
 {
     global $gProfileFields;
 
@@ -855,7 +859,173 @@ function list_members($fields, $rols = array(), $conditions = '')
             }
         }
     }
+    // ab 6.15.0: Beitrag, Beitragstext und Bezahlt aus der Buchungshistorie statt aus dem Profil ($raw = Profilwerte)
+    return $raw ? $members : mf_overlay_work_fields($members, $rowArray);
+}
+
+/**
+ * Berechnete Werte fuer Beitrag, Beitragstext und Bezahlt je Mitglied aus der Buchungshistorie
+ * (docs/konzept-ohne-profilfelder.md, 6.15.0). Ersetzt das Lesen der Profilfelder; geschrieben werden sie noch.
+ *
+ * @param array<int, int|string> $usrIds
+ * @return array<int, array{amount: ?float, text: string, paid: string, positions: list<array<string, mixed>>}>
+ */
+function mf_work_values(CollectionScope $scope, array $usrIds): array
+{
+    global $gDb, $gProfileFields, $pPreferences;
+
+    $usrIds = array_values(array_unique(array_filter(array_map('intval', $usrIds))));
+    if (count($usrIds) === 0) {
+        return array();
+    }
+    if (!($pPreferences instanceof ConfigTable)) {
+        $pPreferences = new ConfigTable();
+        $pPreferences->read();
+    }
+    $year = mf_selected_year($scope);
+    $positions = BookingStore::getByUsers($usrIds, array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED));
+    foreach (BookingStore::getByUsers($usrIds, array(BookingStore::STATUS_COLLECTED), $year) as $usrId => $rows) {
+        $positions[$usrId] = array_merge($positions[$usrId] ?? array(), $rows);
+    }
+
+    // Namen fuer den Zusatz "abweichender Kontoinhaber" im Beitragstext
+    $names = array();
+    $fieldIds = array();
+    foreach (array('DEBTOR', 'FIRST_NAME', 'LAST_NAME') as $name) {
+        $fieldIds[(int) $gProfileFields->getProperty($name, 'usf_id')] = $name;
+    }
+    foreach (array_chunk($usrIds, 500) as $chunk) {
+        $statement = $gDb->queryPrepared('SELECT usd_usr_id, usd_usf_id, usd_value FROM ' . TBL_USER_DATA
+            . ' WHERE usd_usf_id IN (' . implode(',', array_fill(0, count($fieldIds), '?')) . ')'
+            . ' AND usd_usr_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')',
+            array_merge(array_keys($fieldIds), $chunk));
+        while ($row = $statement->fetch()) {
+            $names[(int) $row['usd_usr_id']][$fieldIds[(int) $row['usd_usf_id']] ?? ''] = (string) $row['usd_value'];
+        }
+    }
+
+    $service = new BookingService($pPreferences->config, $scope);
+    $result = array();
+    foreach ($usrIds as $usrId) {
+        $state = MemberAccount::workState($scope->filterPositions($positions[$usrId] ?? array()), $year);
+        $result[$usrId] = array(
+            'amount' => $state['amount'],
+            'text' => $service->workText($state['positions'], $names[$usrId]['DEBTOR'] ?? '', $names[$usrId]['FIRST_NAME'] ?? '', $names[$usrId]['LAST_NAME'] ?? ''),
+            'paid' => $state['paid'],
+            'positions' => $state['positions']
+        );
+    }
+    return $result;
+}
+
+/**
+ * Berechneter Wert eines Arbeitsfelds fuer ein Mitglied (statt $user->getValue() auf das Profilfeld).
+ *
+ * @param string $field CollectionScope::FIELD_FEE, FIELD_TEXT oder FIELD_PAID
+ * @param bool $display true = fuer die Anzeige formatiert (Betrag mit Dezimalkomma, Datum im Admidio-Format)
+ */
+function mf_work_value(CollectionScope $scope, int $usrId, string $field, bool $display = false): string
+{
+    $values = mf_work_values($scope, array($usrId))[$usrId] ?? array('amount' => null, 'text' => '', 'paid' => '');
+    if ($field === CollectionScope::FIELD_FEE) {
+        if ($values['amount'] === null) {
+            return '';
+        }
+        // Anzeige (Mailtext, Kachel): Dezimalkomma wie im Profil; sonst Punkt fuer Rechnen und Exporte
+        return $display ? number_format((float) $values['amount'], 2, ',', '.') : number_format((float) $values['amount'], 2, '.', '');
+    }
+    if ($field === CollectionScope::FIELD_TEXT) {
+        return $values['text'];
+    }
+    if ($field === CollectionScope::FIELD_PAID) {
+        return $display ? mf_format_date($values['paid']) : $values['paid'];
+    }
+    throw new \InvalidArgumentException('Kein berechnetes Arbeitsfeld: ' . $field);
+}
+
+/**
+ * Ersetzt in einem Ergebnis von list_members() die Profilfelder Beitrag, Beitragstext und Bezahlt (beider
+ * Buchungskreise, als Name oder als p+usf_id angefragt) durch die berechneten Werte aus der Buchungshistorie.
+ *
+ * @param array<int|string, array<string, mixed>> $members
+ * @param array<int, string> $keys Spaltenschluessel aus list_members()
+ * @return array<int|string, array<string, mixed>>
+ */
+function mf_overlay_work_fields(array $members, array $keys): array
+{
+    global $gProfileFields, $gCurrentOrgId;
+
+    if (count($members) === 0) {
+        return $members;
+    }
+    foreach (array(CollectionScope::membership((int) $gCurrentOrgId), CollectionScope::work((int) $gCurrentOrgId)) as $scope) {
+        $map = array();
+        foreach (array(CollectionScope::FIELD_FEE, CollectionScope::FIELD_TEXT, CollectionScope::FIELD_PAID) as $kind) {
+            $intern = $scope->field($kind);
+            $usfId = (string) $gProfileFields->getProperty($intern, 'usf_id');
+            foreach ($keys as $key) {
+                if ($key === $intern || ($usfId !== '' && $usfId !== '0' && (string) $key === $usfId)) {
+                    $map[$key] = $kind;
+                }
+            }
+        }
+        if (count($map) === 0) {
+            continue;
+        }
+        $values = mf_work_values($scope, array_keys($members));
+        foreach ($members as $usrId => $row) {
+            $value = $values[(int) $usrId] ?? array('amount' => null, 'text' => '', 'paid' => '');
+            foreach ($map as $key => $kind) {
+                if ($kind === CollectionScope::FIELD_FEE) {
+                    // wie bisher: Beitrag des Mitgliedsbeitrags als Zahl (normalize_fee), sonst als Text
+                    $members[$usrId][$key] = ($key === 'FEE' . (int) $gCurrentOrgId)
+                        ? (float) ($value['amount'] ?? 0.0)
+                        : ($value['amount'] === null ? '' : number_format((float) $value['amount'], 2, '.', ''));
+                } elseif ($kind === CollectionScope::FIELD_TEXT) {
+                    $members[$usrId][$key] = $value['text'];
+                } else {
+                    $members[$usrId][$key] = $value['paid'];
+                }
+            }
+        }
+    }
     return $members;
+}
+
+/**
+ * Abgleich Profilfelder ↔ Buchungshistorie fuer die Pruefung unter 1.0 Pruefungen (docs/konzept-ohne-profilfelder.md, T-I1).
+ * Gemeldet werden Mitglieder, bei denen das Profil fuer den Einzug etwas anderes sagt als die Positionen:
+ * anderer offener Betrag (fee), bezahlt trotz offener Positionen (paid_open), Beitrag im Profil ohne offene Position (unpaid_none).
+ *
+ * @return list<array{usr_id: int, name: string, profile_fee: string, profile_paid: string, amount: ?float, paid: string, problems: list<string>}>
+ */
+function mf_work_field_differences(CollectionScope $scope): array
+{
+    $feeField = $scope->field(CollectionScope::FIELD_FEE);
+    $paidField = $scope->field(CollectionScope::FIELD_PAID);
+    $raw = list_members(array('LAST_NAME', 'FIRST_NAME', $feeField, $paidField), 2, '', true);
+    $values = mf_work_values($scope, array_keys($raw));
+    $rows = array();
+    foreach ($raw as $usrId => $data) {
+        $state = $values[(int) $usrId] ?? array('amount' => null, 'text' => '', 'paid' => '', 'positions' => array());
+        // Beitrag des Mitgliedsbeitrags liefert list_members() als Zahl (normalize_fee)
+        $profileFee = is_float($data[$feeField]) ? ($data[$feeField] != 0.0 ? number_format($data[$feeField], 2, '.', '') : '') : (string) $data[$feeField];
+        $problems = MemberAccount::compare($profileFee, (string) $data[$paidField], $state);
+        if (count($problems) === 0) {
+            continue;
+        }
+        $rows[] = array(
+            'usr_id' => (int) $usrId,
+            'name' => trim((string) $data['LAST_NAME'] . ', ' . (string) $data['FIRST_NAME'], ', '),
+            'profile_fee' => $profileFee,
+            'profile_paid' => (string) $data[$paidField],
+            'amount' => $state['amount'],
+            'paid' => $state['paid'],
+            'problems' => $problems
+        );
+    }
+    usort($rows, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+    return $rows;
 }
 
 /**
@@ -975,56 +1145,58 @@ function getCostPeriod($my_rol_cost_period)
  */
 function analyse_mem(?CollectionScope $scope = null)
 {
-    // Buchungskreis: Mitgliedsbeitrag (FEE/PAID) oder Arbeitsdienst (ADFEE/ADPAID)
-    $scope ??= CollectionScope::membership((int) $GLOBALS['gCurrentOrgId']);
-    $feeField = $scope->field(CollectionScope::FIELD_FEE);
-    $paidField = $scope->field(CollectionScope::FIELD_PAID);
+    global $gDb, $gProfileFields;
 
-    $members = list_members(array(
-        $feeField,
-        $scope->field(CollectionScope::FIELD_TEXT),
-        $paidField,
-        'IBAN',
-        'DEBTOR'
-    ), 2); // alle Mitglieder: berechnete Beitraege gelten auch fuer inzwischen ausgetretene Mitglieder
+    // ab 6.15.0 je Beitrags- bzw. Leistungsjahr aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md, E3/T-F1):
+    // Beitrag = Forderung des Jahres (offen, im Einzug, eingezogen; ohne Storno), bezahlt = eingezogen,
+    // Anzahl bezahlt = Mitglieder, bei denen im Jahr nichts mehr offen ist
+    $scope ??= CollectionScope::membership((int) $GLOBALS['gCurrentOrgId']);
+    $year = mf_selected_year($scope);
     $ret = array(
-        'data' => $members,
-        'BEITRAG_kto' => 0,
+        'year' => $year,
+        'BEITRAG_kto' => 0.0,
         'BEITRAG_kto_anzahl' => 0,
-        'BEITRAG_rech' => 0,
+        'BEITRAG_rech' => 0.0,
         'BEITRAG_rech_anzahl' => 0,
-        'BEZAHLT_kto' => 0,
+        'BEZAHLT_kto' => 0.0,
         'BEZAHLT_kto_anzahl' => 0,
-        'BEZAHLT_rech' => 0,
+        'BEZAHLT_rech' => 0.0,
         'BEZAHLT_rech_anzahl' => 0
     );
 
-    // alle Mitglieder durchlaufen und im ersten Schritt alle Mitglieder,
-    // bei denen kein Beitrag berechnet wurde, herausfiltern
-    foreach ($members as $member => $memberdata) {
-        if (empty($memberdata[$feeField])) {
-            unset($members[$member]);
+    $summaries = array();
+    foreach (BookingStore::getByUsers(array(), array(), $year) as $usrId => $positions) {
+        $summary = MemberAccount::yearSummary($scope->filterPositions($positions), $year);
+        if ($summary['state'] !== MemberAccount::STATE_NONE) {
+            $summaries[(int) $usrId] = $summary;
+        }
+    }
+    if (count($summaries) === 0) {
+        return $ret;
+    }
+
+    // Mitglieder mit IBAN (Lastschrift) bzw. ohne (Rechnung/Ueberweisung)
+    $withIban = array();
+    foreach (array_chunk(array_keys($summaries), 500) as $chunk) {
+        $statement = $gDb->queryPrepared('SELECT usd_usr_id FROM ' . TBL_USER_DATA . ' WHERE usd_usf_id = ? AND usd_value IS NOT NULL AND usd_value <> \'\''
+            . ' AND usd_usr_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')',
+            array_merge(array((int) $gProfileFields->getProperty('IBAN', 'usf_id')), $chunk));
+        while ($row = $statement->fetch()) {
+            $withIban[(int) $row['usd_usr_id']] = true;
         }
     }
 
-    // jetzt wird gezaehlt
-    foreach ($members as $member => $memberdata) {
-        if (! empty($memberdata['IBAN'])) {
-            $ret['BEITRAG_kto'] += $memberdata[$feeField];
-            $ret['BEITRAG_kto_anzahl'] += 1;
+    foreach ($summaries as $usrId => $summary) {
+        $suffix = isset($withIban[$usrId]) ? 'kto' : 'rech';
+        $ret['BEITRAG_' . $suffix] += $summary['total'];
+        $ret['BEITRAG_' . $suffix . '_anzahl']++;
+        $ret['BEZAHLT_' . $suffix] += $summary['collected'];
+        if ($summary['state'] === MemberAccount::STATE_PAID) {
+            $ret['BEZAHLT_' . $suffix . '_anzahl']++;
         }
-        if ((! empty($memberdata['IBAN'])) && ! empty($memberdata[$paidField])) {
-            $ret['BEZAHLT_kto'] += $memberdata[$feeField];
-            $ret['BEZAHLT_kto_anzahl'] += 1;
-        }
-        if (empty($memberdata['IBAN'])) {
-            $ret['BEITRAG_rech'] += $memberdata[$feeField];
-            $ret['BEITRAG_rech_anzahl'] += 1;
-        }
-        if (empty($memberdata['IBAN']) && ! empty($memberdata[$paidField])) {
-            $ret['BEZAHLT_rech'] += $memberdata[$feeField];
-            $ret['BEZAHLT_rech_anzahl'] += 1;
-        }
+    }
+    foreach (array('BEITRAG_kto', 'BEITRAG_rech', 'BEZAHLT_kto', 'BEZAHLT_rech') as $key) {
+        $ret[$key] = round($ret[$key], 2);
     }
     return $ret;
 }
@@ -1796,7 +1968,8 @@ function replace_emailparameter($text, $user)
     $text = preg_replace('/#mobile#/', $user->getValue('MOBILE'), $text);
     $text = preg_replace('/#birthday#/', $user->getValue('BIRTHDAY'), $text);
     $text = preg_replace('/#organization_long_name#/', $gCurrentOrganization->getValue('org_longname'), $text);
-    $text = preg_replace('/#fee#/', $user->getValue($scope->field(CollectionScope::FIELD_FEE)), $text);
+    // ab 6.15.0 aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md); Faelligkeit noch aus dem Profil
+    $text = preg_replace('/#fee#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_FEE, true), $text);
     $text = preg_replace('/#due_day#/', $user->getValue($scope->field(CollectionScope::FIELD_DUEDATE)), $text);
     $text = preg_replace('/#mandate_id#/', $user->getValue('MANDATEID' . $gCurrentOrgId), $text);
     $text = preg_replace('/#mandate_date#/', $user->getValue('MANDATEDATE' . $gCurrentOrgId), $text);
@@ -1809,7 +1982,7 @@ function replace_emailparameter($text, $user)
     } else {
         $text = preg_replace('/#debtor#/', $user->getValue('FIRST_NAME') . ' ' . $user->getValue('LAST_NAME'), $text);
     }
-    $text = preg_replace('/#membership_fee_text#/', $user->getValue($scope->field(CollectionScope::FIELD_TEXT)), $text);
+    $text = preg_replace('/#membership_fee_text#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_TEXT), $text);
     $text = preg_replace('/#iban_obfuscated#/', obfuscate_iban($user->getValue('IBAN')), $text);
     $text = preg_replace('/#membernumber#/', $user->getValue('MEMBERNUMBER' . $gCurrentOrgId), $text);
 
@@ -2929,9 +3102,8 @@ function mf_menu_groups(): array
     // Beitragsberechnung (Schritt 1 im Buchungskreis Mitgliedsbeitrag)
     $minor = 0;
     $entries = array();
-    if (in_array(1, (array) ($pPreferences->config['tests_enable'] ?? array()))) {
-        $entries[] = $page('fees_tests', $num(1, $minor++) . $gL10n->get('PLG_MEMBERSHIPFEE_TESTS'), 'bi-heart-pulse', 'tests.php', $mf);
-    }
+    // 1.0 Pruefungen immer: ab 6.15.0 steht dort der Abgleich Profilfelder ↔ Buchungshistorie
+    $entries[] = $page('fees_tests', $num(1, $minor++) . $gL10n->get('PLG_MEMBERSHIPFEE_TESTS'), 'bi-heart-pulse', 'tests.php', $mf);
     $entries[] = $page('fees_recalculation', $num(1, $minor++) . $gL10n->get('PLG_MEMBERSHIPFEE_MENU_CALCULATE'), 'bi-calculator', 'recalculation.php', $mf);
     if (!empty($pPreferences->config['individual_contributions']['access_to_module'])) {
         $entries[] = $page('fees_individualcontributions', $num(1, $minor++) . $gL10n->get('PLG_MEMBERSHIPFEE_INDIVIDUAL_CONTRIBUTIONS'), 'bi-house-gear', 'individualcontributions.php', $mf);

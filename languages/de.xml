@@ -340,7 +340,7 @@
     <string name="PLG_MEMBERSHIPFEE_MEMBER_MEMBERS">Mitglied/Mitglieder</string>
     <string name="PLG_MEMBERSHIPFEE_MEMBERNUMBER">Mitgliedsnummer</string>
     <string name="PLG_MEMBERSHIPFEE_MEMBERS_CONTRIBUTION">Beiträge der Mitglieder</string>
-    <string name="PLG_MEMBERSHIPFEE_MEMBERS_CONTRIBUTION_DESC">Grundlage dieser Daten sind die Kontodaten sowie die Einträge Beitrag und Bezahlt der zahlungspflichtigen Mitglieder.</string>
+    <string name="PLG_MEMBERSHIPFEE_MEMBERS_CONTRIBUTION_DESC">Grundlage sind die Positionen der Buchungshistorie im gewählten Jahr (ohne stornierte): Beitrag = Forderung des Jahres, bezahlt = eingezogen; als bezahlt gezählt werden Mitglieder, bei denen im Jahr nichts mehr offen ist. Mit bzw. ohne Kontodaten nach der IBAN im Profil.</string>
     <string name="PLG_MEMBERSHIPFEE_MEMBERSHIP">Mitgliedschaft</string>
     <string name="PLG_MEMBERSHIPFEE_MEMBERSHIP_FEE">Mitgliedsbeitrag</string>
     <string name="PLG_MEMBERSHIPFEE_MEMBERSHIP_FEE_DESC">Dieses Plugin berechnet Mitgliedsbeiträge.</string>
@@ -910,7 +910,7 @@
     <string name="PLG_MEMBERSHIPFEE_ANALYSIS_LABEL">Bezeichnung</string>
     <string name="PLG_MEMBERSHIPFEE_ANALYSIS_COLLECTED">eingezogen</string>
     <string name="PLG_MEMBERSHIPFEE_ANALYSIS_WORK_NONE">Es gibt noch keine Positionen im Buchungskreis Arbeitsdienst.</string>
-    <string name="PLG_MEMBERSHIPFEE_ANALYSIS_WORK_DESC">Grundlage sind die Positionen der Buchungshistorie im Buchungskreis Arbeitsdienst (ohne stornierte). Die Beiträge der Mitglieder oben stammen aus den Arbeitsdienst-Feldern und zeigen nur den aktuellen Einzug.</string>
+    <string name="PLG_MEMBERSHIPFEE_ANALYSIS_WORK_DESC">Grundlage sind die Positionen der Buchungshistorie im Buchungskreis Arbeitsdienst (ohne stornierte). Die Beiträge der Mitglieder oben gelten für das gewählte Leistungsjahr.</string>
     <string name="PLG_MEMBERSHIPFEE_MENU_DIRECT_DEBIT">Lastschrifteinzug</string>
     <string name="PLG_MEMBERSHIPFEE_MENU_MANUAL_PAYMENTS">Manuelle Zahlungen</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_TARGETS_SEARCH_PLACEHOLDER">Name, Grund …</string>
@@ -929,4 +929,13 @@
     <string name="PLG_MEMBERSHIPFEE_CREATE_MANDATE_ID_PAGE_DESC">Vergibt Mitgliedern mit IBAN, aber ohne Mandatsreferenz, eine neue Referenz nach dem Schema unter Einstellungen → Mandatsverwaltung. Die Liste ist eine Vorschau; gespeichert wird erst mit „Speichern“. Danach unter Mandate bearbeiten das Mandatsdatum eintragen.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_START">Beitragsjahr beim Start</string>
     <string name="PLG_MEMBERSHIPFEE_YEAR_SWITCH_OTHER">Nur in Ihrer Sitzung gewählt – andere Benutzer und Ihre nächste Anmeldung beginnen mit #VAR1#.</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_CHECK">Profilfelder ↔ Buchungshistorie</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_CHECK_DESC">Seit 6.15.0 kommen Beitrag, Beitragstext und Bezahlt aus der Buchungshistorie; die Profilfelder werden bis Version 7.0 noch geschrieben, aber nicht mehr gelesen. Hier stehen Mitglieder, bei denen das Profil für den Einzug etwas anderes sagt als die Positionen. Vor dem nächsten Einzug klären (z. B. manuelle Position anlegen oder Position stornieren); erst wenn die Liste leer ist, entfallen die Profilfelder.</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_OK">keine Abweichungen</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_PROFILE">Profil</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_HISTORY">Buchungshistorie</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_PROBLEM">Abweichung</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_FEE">anderer offener Betrag – eingezogen wird jetzt der Betrag der Buchungshistorie</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_PAID_OPEN">im Profil bezahlt, aber offene Positionen – das Mitglied kommt jetzt wieder in den Einzug</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_UNPAID_NONE">Beitrag im Profil ohne offene Position – das Mitglied kommt jetzt nicht mehr in den Einzug</string>
 </resources>
