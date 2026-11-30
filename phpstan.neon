@@ -4,6 +4,7 @@ parameters:
     # (Seiten in system/, Datenbankklassen) ist noch nicht auf PHPStan umgestellt.
     paths:
         - classes/Bookings/CollectionScope.php
+        - classes/Bookings/YearChoice.php
         - classes/Work
     bootstrapFiles:
         - tests/bootstrap.php

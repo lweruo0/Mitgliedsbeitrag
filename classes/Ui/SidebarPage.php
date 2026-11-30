@@ -32,12 +32,22 @@ class SidebarPage extends \HtmlPage
         if (function_exists('mf_menu_groups') && isUserAuthorized()) {
             $groups = mf_menu_groups();
             $active = $this->activeMenuEntry ?? mf_menu_active_key($groups);
-            // gemeinsame Einzugsseiten: Umschaltung Mitgliedsbeitrag/Arbeitsdienst ueber dem Inhalt
+            // gemeinsame Einzugsseiten: Umschaltung Mitgliedsbeitrag/Arbeitsdienst ueber dem Inhalt;
+            // Seiten des Mitgliedsbeitrags: Umschaltung des Beitragsjahres fuer diese Sitzung (konzept-ohne-profilfelder.md, E9).
+            // Die Arbeitsdienst-Seiten (1.x) zeigen ihre Jahreswahl selbst.
             foreach ($groups as $group) {
                 foreach ($group['entries'] as $entry) {
-                    if ($entry['key'] === $active && !empty($entry['switch'])) {
-                        $this->pageContent = mf_collection_switch_html() . $this->pageContent;
+                    if ($entry['key'] !== $active) {
+                        continue;
                     }
+                    $scope = mf_collection_scope();
+                    $yearSwitch = '';
+                    if (!empty($entry['switch']) && $scope->isMembership()) {
+                        $yearSwitch = mf_scope_year_switch_html($scope);
+                    } elseif (empty($entry['switch']) && $entry['collection'] === \Plugins\MembershipFee\classes\Bookings\CollectionScope::MEMBERSHIP) {
+                        $yearSwitch = mf_scope_year_switch_html(\Plugins\MembershipFee\classes\Bookings\CollectionScope::membership((int) $GLOBALS['gCurrentOrgId']));
+                    }
+                    $this->pageContent = (!empty($entry['switch']) ? mf_collection_switch_html() : '') . $yearSwitch . $this->pageContent;
                 }
             }
             $this->pageContent = mf_layout_html($groups, $active, $this->pageContent);

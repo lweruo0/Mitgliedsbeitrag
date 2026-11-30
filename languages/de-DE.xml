@@ -181,7 +181,7 @@
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_ROUNDDOWN">Beiträge abrunden</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_ROUNDDOWN_DESC">Sollen alle Beiträge zugunsten des Mitglieds abgerundet werden, so ist der Haken zu setzen.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR">Beitragsjahr</string>
-    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_DESC">Jahr, für das der Beitrag berechnet wird. Ein Jahresbeitrag wird fällig, wenn ein Mitglied im Beitragsjahr Mitglied einer Beitragsrolle war (auch bei inzwischen beendeter Mitgliedschaft). Bei 0 oder leer wird das aktuelle Jahr verwendet.</string>
+    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_DESC">Jahr, mit dem das Plugin nach dem Anmelden beginnt. Ein anderes Beitragsjahr wählen Sie oben auf den Seiten des Mitgliedsbeitrags (gilt nur für Ihre Sitzung, die Einstellung bleibt). Ein Jahresbeitrag wird fällig, wenn ein Mitglied im Beitragsjahr Mitglied einer Beitragsrolle war (auch bei inzwischen beendeter Mitgliedschaft). 0 = laufendes Jahr. Einmal im Jahr umstellen, wenn die Abrechnung des Folgejahres beginnt.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SETTINGS">Beitragseinstellungen</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SLASH">Schrägstrich</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SUFFIX">Suffix</string>
@@ -677,7 +677,7 @@
     <string name="PLG_MEMBERSHIPFEE_RUN_FILE_DOWNLOAD">Herunterladen</string>
     <string name="PLG_MEMBERSHIPFEE_RUN_FILE_MISSING">Für diesen Einzug ist keine SEPA-Datei gespeichert.</string>
     <string name="PLG_MEMBERSHIPFEE_RUN_FILE_NOT_STORED">Für diesen Einzug ist keine Datei gespeichert. Gespeichert werden die Dateien des aktuellen Beitragsjahres, die ab Version 6.2.0 erzeugt wurden.</string>
-    <string name="PLG_MEMBERSHIPFEE_RUN_FILE_STORED_UNTIL">gespeichert bis zum Wechsel in das Beitragsjahr #VAR1#</string>
+    <string name="PLG_MEMBERSHIPFEE_RUN_FILE_STORED_UNTIL">gespeichert mindestens bis Ende #VAR1#</string>
     <string name="PLG_MEMBERSHIPFEE_SHARE_FILE">Teilen</string>
     <string name="PLG_MEMBERSHIPFEE_SHARE_SETTINGS">SEPA-Datei teilen</string>
     <string name="PLG_MEMBERSHIPFEE_SHARE_DESC">Erzeugt einen geschützten Download-Link für diese SEPA-Datei und sendet ihn per E-Mail. Der Link funktioniert ohne Anmeldung, ist nicht erratbar und läuft nach der angegebenen Zahl von Tagen ab. Ein neuer Link macht einen früheren ungültig. Ohne Empfänger wird der Link nur angezeigt.</string>
@@ -927,4 +927,6 @@
     <string name="PLG_MEMBERSHIPFEE_RECALCULATION_PAGE_DESC">Berechnet aus Beitragsrollen, Individualbeiträgen und Beitragsgruppen die offenen Positionen des Beitragsjahres. Die Liste ist eine Vorschau (neu, geändert, entfällt); übernommen wird erst mit „Speichern“. Positionen mit Rechnungsnummer bleiben unverändert und werden nur gemeldet – erst stornieren. Danach geht es unter 2.0 Rechnungen erstellen weiter.</string>
     <string name="PLG_MEMBERSHIPFEE_MANDATES_PAGE_DESC">Haken setzen trägt beim Mitglied das oben gewählte Mandatsdatum ein, Haken entfernen löscht es; gespeichert wird sofort. Mit dem Stift lassen sich Mandatsreferenz, IBAN und Kontoinhaber ändern (Mandatsänderung).</string>
     <string name="PLG_MEMBERSHIPFEE_CREATE_MANDATE_ID_PAGE_DESC">Vergibt Mitgliedern mit IBAN, aber ohne Mandatsreferenz, eine neue Referenz nach dem Schema unter Einstellungen → Mandatsverwaltung. Die Liste ist eine Vorschau; gespeichert wird erst mit „Speichern“. Danach unter Mandate bearbeiten das Mandatsdatum eintragen.</string>
+    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_START">Beitragsjahr beim Start</string>
+    <string name="PLG_MEMBERSHIPFEE_YEAR_SWITCH_OTHER">Nur in Ihrer Sitzung gewählt – andere Benutzer und Ihre nächste Anmeldung beginnen mit #VAR1#.</string>
 </resources>

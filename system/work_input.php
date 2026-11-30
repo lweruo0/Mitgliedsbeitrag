@@ -43,10 +43,8 @@ try {
         'defaultValue' => 'show',
         'validValues' => array('show', 'edit', 'save', 'update', 'delete')
     ));
-    $getYear = admFuncVariableIsValid($_GET, 'year', 'int', array('defaultValue' => (int) date('Y')));
-    if ($getYear < 2000 || $getYear > 2100) {
-        $getYear = (int) date('Y');
-    }
+    // Leistungsjahr: gewaehltes Jahr der Sitzung, sonst das laufende Jahr (konzept-ohne-profilfelder.md, T-L6)
+    $getYear = mf_work_page_year((int) date('Y'));
     $getId = admFuncVariableIsValid($_GET, 'mfw_id', 'int');
 
     $selfUrl = ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/work_input.php';

@@ -386,7 +386,6 @@ class BookingService
      */
     public function registerSepaExport(array $debtors, string $fileName, string $format, string $orgShortName): string
     {
-        $year = getContributionYear();
         $dueDates = array();
         $amount = 0.0;
         foreach ($debtors as $data) {
@@ -446,7 +445,7 @@ class BookingService
                 $label = (count($open) === 0) ? self::LABEL_PROFILE_FEE : self::LABEL_PROFILE_CORRECTION;
                 $newId = BookingStore::insert(array(
                     'mfb_usr_id' => $usrId,
-                    'mfb_year' => $year,
+                    'mfb_year' => $this->positionYear($open),
                     'mfb_source' => $this->scope->manualSource(),
                     'mfb_rol_name' => $label,
                     'mfb_amount' => $difference,
@@ -490,15 +489,33 @@ class BookingService
 
     /**
      * Speichert eine erzeugte Datei (SEPA-Datei bzw. Kontrolldatei) beim zuletzt registrierten Einzug
-     * und entfernt gespeicherte Dateien frueherer Beitragsjahre.
+     * und entfernt gespeicherte Dateien, die aelter als das Vorjahr sind. Die Grenze haengt am Kalenderjahr,
+     * nicht am gewaehlten Beitragsjahr: Wer fuer seine Sitzung ein spaeteres Jahr waehlt, loescht damit keine
+     * Dateien des laufenden Jahres (konzept-ohne-profilfelder.md, T-L3).
      */
     public function storeExportFile(string $fileName, string $content, string $kind = BookingStore::FILE_XML): void
     {
-        $year = getContributionYear();
         if ($this->lastRunId !== null) {
-            BookingStore::saveRunFile($this->lastRunId, $year, $fileName, $content, $kind);
+            BookingStore::saveRunFile($this->lastRunId, mf_selected_year($this->scope), $fileName, $content, $kind);
         }
-        BookingStore::purgeFilesBefore($year);
+        BookingStore::purgeFilesBefore((int) substr(DATE_NOW, 0, 4) - 1);
+    }
+
+    /**
+     * Beitrags- bzw. Leistungsjahr fuer eine Ausgleichsposition: das spaeteste Jahr der offenen Positionen des
+     * Mitglieds, ohne offene Positionen das gewaehlte Jahr des Buchungskreises.
+     *
+     * @param array<int, array<string, mixed>|null> $open
+     */
+    private function positionYear(array $open): int
+    {
+        $years = array();
+        foreach ($open as $position) {
+            if (is_array($position) && (int) ($position['mfb_year'] ?? 0) > 0) {
+                $years[] = (int) $position['mfb_year'];
+            }
+        }
+        return count($years) > 0 ? max($years) : mf_selected_year($this->scope);
     }
 
     // ------------------------------------------------------------------
@@ -590,7 +607,7 @@ class BookingService
             if (abs($difference) >= 0.005) {
                 $newId = BookingStore::insert(array(
                     'mfb_usr_id' => $usrId,
-                    'mfb_year' => getContributionYear(),
+                    'mfb_year' => $this->positionYear($open),
                     'mfb_source' => $this->scope->manualSource(),
                     'mfb_rol_name' => count($open) === 0 ? self::LABEL_PROFILE_FEE : self::LABEL_PROFILE_CORRECTION,
                     'mfb_amount' => $difference,

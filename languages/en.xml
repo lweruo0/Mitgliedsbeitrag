@@ -181,7 +181,7 @@
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_ROUNDDOWN">Round off membership fees</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_ROUNDDOWN_DESC">The respective checkbox has to be activated if all fees are to be rounded off for the benefit of the member.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR">Contribution year</string>
-    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_DESC">Year for which the contribution is calculated. An annual contribution is due if a member was a member of a contribution role during the contribution year (even if the membership has since ended). With 0 or empty, the current year is used.</string>
+    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_DESC">Year the plugin starts with after login. Choose another contribution year at the top of the membership fee pages (for your session only, this setting stays). An annual contribution is due if a member was a member of a contribution role during the contribution year (even if the membership has ended since). 0 = current year. Change it once a year when billing for the next year starts.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SETTINGS">Contribution settings</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SLASH">Slash</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SUFFIX">Suffix</string>
@@ -677,7 +677,7 @@
     <string name="PLG_MEMBERSHIPFEE_RUN_FILE_DOWNLOAD">Download</string>
     <string name="PLG_MEMBERSHIPFEE_RUN_FILE_MISSING">No SEPA file is stored for this collection.</string>
     <string name="PLG_MEMBERSHIPFEE_RUN_FILE_NOT_STORED">No file is stored for this collection. Files of the current contribution year created with version 6.2.0 or later are stored.</string>
-    <string name="PLG_MEMBERSHIPFEE_RUN_FILE_STORED_UNTIL">stored until the change to contribution year #VAR1#</string>
+    <string name="PLG_MEMBERSHIPFEE_RUN_FILE_STORED_UNTIL">stored at least until the end of #VAR1#</string>
     <string name="PLG_MEMBERSHIPFEE_SHARE_FILE">Share</string>
     <string name="PLG_MEMBERSHIPFEE_SHARE_SETTINGS">Share SEPA file</string>
     <string name="PLG_MEMBERSHIPFEE_SHARE_DESC">Creates a protected download link for this SEPA file and sends it by email. The link works without login, cannot be guessed and expires after the given number of days. A new link invalidates an earlier one. Without recipients the link is only displayed.</string>
@@ -927,4 +927,6 @@
     <string name="PLG_MEMBERSHIPFEE_RECALCULATION_PAGE_DESC">Calculates the open items of the contribution year from contribution roles, individual contributions and contribution groups. The list is a preview (new, changed, removed); nothing is stored until you click "Save". Items with an invoice number stay unchanged and are only reported – cancel them first. Continue with 2.0 Create invoices.</string>
     <string name="PLG_MEMBERSHIPFEE_MANDATES_PAGE_DESC">Ticking a member enters the mandate date selected above, unticking removes it; changes are saved immediately. The pencil changes mandate reference, IBAN and account holder (mandate amendment).</string>
     <string name="PLG_MEMBERSHIPFEE_CREATE_MANDATE_ID_PAGE_DESC">Assigns a new mandate reference to members with an IBAN but no mandate reference, using the scheme from Settings → Mandate management. The list is a preview; nothing is stored until you click "Save". Then enter the mandate date under Edit mandates.</string>
+    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_START">Contribution year at start</string>
+    <string name="PLG_MEMBERSHIPFEE_YEAR_SWITCH_OTHER">Selected for your session only – other users and your next login start with #VAR1#.</string>
 </resources>

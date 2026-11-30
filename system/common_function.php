@@ -14,6 +14,7 @@ use Admidio\Roles\Entity\RolesRights;
 use Admidio\Users\Entity\User;
 use Plugins\MembershipFee\classes\Bookings\BookingStore;
 use Plugins\MembershipFee\classes\Bookings\CollectionScope;
+use Plugins\MembershipFee\classes\Bookings\YearChoice;
 use Plugins\MembershipFee\classes\Config\ConfigTable;
 
 if (basename($_SERVER['SCRIPT_FILENAME']) === 'common_function.php') {
@@ -550,18 +551,114 @@ function mf_work_members_of_year(int $year): array
     return $members;
 }
 
+/**
+ * Beitragsjahr, mit dem gerade gearbeitet wird: das in dieser Sitzung gewaehlte Jahr (Umschaltung ueber der Seite),
+ * sonst die Einstellung „Beitragsjahr beim Start“, sonst das laufende Jahr. Die Einstellung selbst aendert sich
+ * beim Umschalten nicht, andere Benutzer arbeiten weiter mit ihrem Jahr (docs/konzept-ohne-profilfelder.md, E9).
+ *
+ * @return int
+ */
 function getContributionYear()
+{
+    return mf_selected_year(CollectionScope::membership((int) ($GLOBALS['gCurrentOrgId'] ?? 0)));
+}
+
+/**
+ * Name des Parameters fuer die Jahreswahl eines Buchungskreises (mf_year bzw. ad_year).
+ */
+function mf_year_param(CollectionScope $scope): string
+{
+    return $scope->key() . '_year';
+}
+
+/**
+ * Startjahr eines Buchungskreises: Mitgliedsbeitrag aus der Einstellung „Beitragsjahr beim Start“,
+ * Arbeitsdienst nach der Regel „bis Ende Juni das Vorjahr, danach das laufende Jahr“.
+ */
+function mf_default_year(CollectionScope $scope): int
 {
     global $pPreferences;
 
     // Skripte ohne eigene Konfiguration (z.B. delete_function.php) laden sie bei Bedarf
-    if (!($pPreferences instanceof \Plugins\MembershipFee\classes\Config\ConfigTable)) {
-        $pPreferences = new \Plugins\MembershipFee\classes\Config\ConfigTable();
+    if (!($pPreferences instanceof ConfigTable)) {
+        $pPreferences = new ConfigTable();
         $pPreferences->read();
     }
+    return YearChoice::defaultYear($scope->key(), (int) ($pPreferences->config['Beitrag']['beitrag_jahr'] ?? 0), substr(DATE_NOW, 0, 10));
+}
 
-    $year = (int) ($pPreferences->config['Beitrag']['beitrag_jahr'] ?? 0);
-    return ($year > 0) ? $year : (int) substr(DATE_NOW, 0, 4);
+/**
+ * Gewaehltes Jahr eines Buchungskreises. Ein Parameter mf_year bzw. ad_year (GET/POST) waehlt das Jahr fuer den
+ * Rest der Sitzung; ohne Wahl gilt das Startjahr (mf_default_year()).
+ */
+function mf_selected_year(CollectionScope $scope): int
+{
+    $param = mf_year_param($scope);
+    $requested = YearChoice::valid($_GET[$param] ?? $_POST[$param] ?? null);
+    if ($requested !== null) {
+        mf_remember_year($scope, $requested);
+        return $requested;
+    }
+    return mf_stored_year($scope) ?? mf_default_year($scope);
+}
+
+/**
+ * In dieser Sitzung gewaehltes Jahr eines Buchungskreises oder null, wenn noch keins gewaehlt wurde.
+ */
+function mf_stored_year(CollectionScope $scope): ?int
+{
+    return YearChoice::valid($_SESSION['pMembershipFee']['year'][$scope->key()] ?? null);
+}
+
+/**
+ * Leistungsjahr einer Arbeitsdienst-Seite: ein Parameter year waehlt das Jahr und merkt es sich fuer die Sitzung;
+ * ohne Parameter gilt das in der Sitzung gewaehlte Jahr, sonst das Startjahr der Seite (Erfassen und Sollstunden:
+ * laufendes Jahr, Abrechnen: Regel bis Ende Juni das Vorjahr).
+ */
+function mf_work_page_year(int $pageDefault): int
+{
+    $scope = CollectionScope::work((int) $GLOBALS['gCurrentOrgId']);
+    $requested = YearChoice::valid(isset($_GET['year']) ? (string) $_GET['year'] : null);
+    if ($requested !== null) {
+        mf_remember_year($scope, $requested);
+        return $requested;
+    }
+    return mf_stored_year($scope) ?? $pageDefault;
+}
+
+/**
+ * Merkt sich das Jahr eines Buchungskreises fuer diese Sitzung (z. B. die Jahreswahl der Arbeitsdienst-Seiten).
+ */
+function mf_remember_year(CollectionScope $scope, int $year): void
+{
+    if (YearChoice::valid($year) !== null && isset($_SESSION)) {
+        $_SESSION['pMembershipFee']['year'][$scope->key()] = $year;
+    }
+}
+
+/**
+ * Umschaltung des Beitragsjahres (Mitgliedsbeitrag) bzw. Leistungsjahres (Arbeitsdienst) fuer diese Sitzung:
+ * verlinkt dieselbe Seite mit mf_year bzw. ad_year. Weicht das Jahr vom Startjahr ab, steht ein Hinweis darunter.
+ */
+function mf_scope_year_switch_html(CollectionScope $scope): string
+{
+    global $gL10n;
+
+    $param = mf_year_param($scope);
+    $params = array();
+    foreach ($_GET as $name => $value) {
+        if (is_string($value) && $name !== $param) {
+            $params[$name] = $value;
+        }
+    }
+    $script = ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/' . basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'membership_fee.php'));
+    $selected = mf_selected_year($scope);
+    $default = mf_default_year($scope);
+    $desc = $selected !== $default
+        ? '<i class="bi bi-exclamation-triangle-fill text-warning"></i> ' . $gL10n->get('PLG_MEMBERSHIPFEE_YEAR_SWITCH_OTHER', array($default))
+        : '';
+    return mf_year_switch_html($selected, YearChoice::choices($selected, $default, substr(DATE_NOW, 0, 10)), $script, $params, $desc, $param,
+        $scope->isMembership() ? 'PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR' : 'PLG_MEMBERSHIPFEE_WORK_YEAR');
 }
 
 /**
@@ -3025,17 +3122,19 @@ function mf_collection_switch_html(): string
  *
  * @param list<int> $years
  * @param array<string, string> $params weitere Parameter der Links (z. B. Filter)
+ * @param string $param Name des Jahres-Parameters (Arbeitsdienst-Seiten: year, Umschaltung je Sitzung: mf_year/ad_year)
+ * @param string $labelId Sprachtext der Beschriftung (Leistungsjahr bzw. Beitragsjahr)
  */
-function mf_year_switch_html(int $current, array $years, string $url, array $params = array(), string $desc = ''): string
+function mf_year_switch_html(int $current, array $years, string $url, array $params = array(), string $desc = '', string $param = 'year', string $labelId = 'PLG_MEMBERSHIPFEE_WORK_YEAR'): string
 {
     global $gL10n;
 
-    $html = '<div class="mb-3"><div class="d-flex flex-wrap align-items-center gap-2 mf-switch"><span class="text-muted">' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_YEAR') . ':</span>'
+    $html = '<div class="mb-3"><div class="d-flex flex-wrap align-items-center gap-2 mf-switch"><span class="text-muted">' . $gL10n->get($labelId) . ':</span>'
         . '<div class="btn-group" role="group">';
     foreach ($years as $year) {
         $active = (int) $year === $current;
         $html .= '<a class="btn px-3 ' . ($active ? 'btn-primary' : 'btn-outline-primary') . '"' . ($active ? ' aria-current="true"' : '')
-            . ' href="' . SecurityUtils::encodeUrl($url, array_merge($params, array('year' => $year))) . '">' . (int) $year . '</a>';
+            . ' href="' . SecurityUtils::encodeUrl($url, array_merge($params, array($param => $year))) . '">' . (int) $year . '</a>';
     }
     return $html . '</div></div>' . ($desc !== '' ? '<p class="small text-muted mt-2 mb-0">' . $desc . '</p>' : '') . '</div>';
 }

@@ -100,7 +100,7 @@ Die Dateien liegen in der Datenbank (nicht im Dateisystem), damit sie mit dem Ba
 | `mff_id` | int, PK | |
 | `mff_org_id`, `mff_run_id` | int | Organisation, Einzug |
 | `mff_kind` | varchar(10) | `xml` (SEPA-Datei) oder `ctl` (Kontrolldatei) |
-| `mff_year` | int | Beitragsjahr |
+| `mff_year` | int | gewähltes Beitrags- bzw. Leistungsjahr beim Erzeugen (Aufbewahrung: laufendes und voriges Kalenderjahr) |
 | `mff_file_name` | varchar(255) | Dateiname beim Download |
 | `mff_content` | text | Dateiinhalt |
 | `mff_size` | int | Größe in Byte |

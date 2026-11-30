@@ -90,7 +90,7 @@
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_ROUNDDOWN">Rond lidmaatschapsgelden af</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_ROUNDDOWN_DESC">Het betreffende selectievakje moet worden geactiveerd als alle kosten ten gunste van het lid moeten worden afgerond.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR">Contribution year</string>
-    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_DESC">Year for which the contribution is calculated. An annual contribution is due if a member was a member of a contribution role during the contribution year (even if the membership has since ended). With 0 or empty, the current year is used.</string>
+    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_DESC">Year the plugin starts with after login. Choose another contribution year at the top of the membership fee pages (for your session only, this setting stays). An annual contribution is due if a member was a member of a contribution role during the contribution year (even if the membership has ended since). 0 = current year. Change it once a year when billing for the next year starts.</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SETTINGS">Contributie instellingen</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SLASH">Schuine streep</string>
     <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_SUFFIX">Achtervoegsel</string>
@@ -478,4 +478,6 @@
     <string name="PMB_ORIG_MANDATEID">Originele machtigingsreferentie</string>
     <string name="PMB_PAID">Betaald</string>
     <string name="PMB_SEQUENCETYPE">Volgordetype</string>
+    <string name="PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_START">Contribution year at start</string>
+    <string name="PLG_MEMBERSHIPFEE_YEAR_SWITCH_OTHER">Selected for your session only – other users and your next login start with #VAR1#.</string>
 </resources>

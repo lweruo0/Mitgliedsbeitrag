@@ -45,7 +45,7 @@ Sie las das Änderungsprotokoll der Profilfelder (`adm_user_log`) und gab je Bez
 
 ### Tabelle `<prefix>_plugin_membershipfee_files` (gespeicherte SEPA-Datei je Einzug, ab 6.2.0)
 
-`mff_run_id`, `mff_kind` (`xml` = SEPA-Datei, `ctl` = Kontrolldatei, Base64-kodiert), `mff_year` (Beitragsjahr), `mff_file_name`, `mff_content` (XML, MySQL `mediumtext`), `mff_size`, Teilen: `mff_share_hash` (SHA-256 des Tokens, das Token selbst wird nicht gespeichert), `mff_share_expires`, `mff_share_email`, `mff_share_usr_id`, `mff_share_timestamp`, Abrufe: `mff_downloads`, `mff_last_download`.
+`mff_run_id`, `mff_kind` (`xml` = SEPA-Datei, `ctl` = Kontrolldatei, Base64-kodiert), `mff_year` (gewähltes Beitrags- bzw. Leistungsjahr beim Erzeugen; ab 6.14.0 bleiben Dateien des laufenden und des vorigen Kalenderjahres gespeichert, ältere werden beim nächsten Export entfernt), `mff_file_name`, `mff_content` (XML, MySQL `mediumtext`), `mff_size`, Teilen: `mff_share_hash` (SHA-256 des Tokens, das Token selbst wird nicht gespeichert), `mff_share_expires`, `mff_share_email`, `mff_share_usr_id`, `mff_share_timestamp`, Abrufe: `mff_downloads`, `mff_last_download`.
 
 Die Tabellen werden beim Aufruf des Plugins automatisch angelegt (MySQL/MariaDB und PostgreSQL) und bei der Deinstallation mit entfernt.
 

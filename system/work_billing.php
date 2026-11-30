@@ -38,12 +38,9 @@ try {
         throw new Exception('SYS_NO_RIGHTS');
     }
 
-    $defaultYear = ((int) date('n') <= 6) ? (int) date('Y') - 1 : (int) date('Y');
     $getMode = admFuncVariableIsValid($_GET, 'mode', 'string', array('defaultValue' => 'show', 'validValues' => array('show', 'apply')));
-    $getYear = admFuncVariableIsValid($_GET, 'year', 'int', array('defaultValue' => $defaultYear));
-    if ($getYear < 2000 || $getYear > 2100) {
-        $getYear = $defaultYear;
-    }
+    // Leistungsjahr: gewaehltes Jahr der Sitzung, sonst die Regel „bis Ende Juni das Vorjahr“ (YearChoice::defaultYear)
+    $getYear = mf_work_page_year(mf_default_year(CollectionScope::work((int) $gCurrentOrgId)));
 
     $pPreferences = new ConfigTable();
     $pPreferences->read();

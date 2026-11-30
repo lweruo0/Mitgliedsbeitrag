@@ -671,7 +671,7 @@ try {
                 'maxNumber' => 999,
                 'helpTextId' => 'PLG_MEMBERSHIPFEE_CONTRIBUTION_MINCALC_DESC'
             ));
-            $formContributionSettings->addInput('beitrag_jahr', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR'), (int) $pPreferences->config['Beitrag']['beitrag_jahr'], array(
+            $formContributionSettings->addInput('beitrag_jahr', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR_START'), (int) $pPreferences->config['Beitrag']['beitrag_jahr'], array(
                 'type' => 'number',
                 'minNumber' => 0,
                 'maxNumber' => 9999,

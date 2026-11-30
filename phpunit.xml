@@ -13,6 +13,7 @@
     <source>
         <include>
             <file>classes/Bookings/CollectionScope.php</file>
+            <file>classes/Bookings/YearChoice.php</file>
             <directory>classes/Work</directory>
             <directory>classes/Invoices</directory>
             <directory>classes/Checks</directory>
