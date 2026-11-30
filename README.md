@@ -7,7 +7,7 @@ Contribution recalculation uses the full configured role fee for every member of
 
 Since version 6.4.0 the plugin includes the work service (Arbeitsdienst): target hours per member (profile field), recording of work entries with its own access right, a yearly overview and a separate billing and SEPA collection run for the replacement fee. See `docs/arbeitsdienst.md` (German).
 
-Since version 6.12.0 the recalculation (Beiträge berechnen) has a member selection next to the role selection, e.g. to calculate a new member in advance so it is not forgotten for the next collection.
+Since version 6.12.0 the recalculation (Beiträge berechnen) has a member selection next to the role selection, e.g. to calculate a new member in advance so it is not forgotten for the next collection. Since version 6.13.0 the same member selection is available when billing the work service (Arbeitsdienst abrechnen).
 
 Since version 6.10.0 every work entry has a status (registered, attended, excused, unexcused); only attended entries have hours and count as done.
 

@@ -2716,12 +2716,12 @@ function mf_filter_autosubmit_js(HtmlPage $page, string $fieldId, string $postFl
 }
 
 /**
- * Mitgliederauswahl einer Seite (bisher nur Neuberechnung), Gegenstueck zu mf_role_filter_selection().
+ * Mitgliederauswahl einer Seite (Neuberechnung, Arbeitsdienst abrechnen), Gegenstueck zu mf_role_filter_selection().
  *
  * Das Auswahlfeld (mf_member_filter_add()) sendet memberfilter=<key> und die gewaehlten Mitglieder; die Auswahl
  * wird in der Sitzung gespeichert (leer = alle Mitglieder) und die Seite per GET neu geladen.
  *
- * @param string $key recalculation
+ * @param string $key recalculation | work_billing
  * @return array<int, int>|null gewaehlte usr_id oder null = alle Mitglieder
  */
 function mf_member_filter_selection(string $key): ?array
@@ -2749,7 +2749,7 @@ function mf_member_filter_selection(string $key): ?array
  * Auswahlfeld "Mitgliederauswahl" im Filter einer Seite (siehe mf_member_filter_selection()).
  *
  * @param array<int, int> $usrIds  waehlbare Mitglieder (usr_id); gewaehlte Mitglieder bleiben immer waehlbar
- * @param string          $key     recalculation
+ * @param string          $key     recalculation | work_billing
  * @param string          $helpTextId Hilfetext zur Mitgliederauswahl
  */
 function mf_member_filter_add(HtmlForm $form, HtmlPage $page, string $key, array $usrIds, string $helpTextId): void

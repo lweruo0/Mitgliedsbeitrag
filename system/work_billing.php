@@ -105,12 +105,22 @@ try {
         return $plans;
     };
 
+    /**
+     * Mitgliederauswahl (wie bei 1.1 Beitraege berechnen): nur die gewaehlten Mitglieder abrechnen.
+     * @param array<int, array<string, mixed>> $plans
+     * @return array<int, array<string, mixed>>
+     */
+    $filterPlans = static function (array $plans): array {
+        $selected = mf_member_filter_selection('work_billing');
+        return $selected === null ? $plans : array_intersect_key($plans, array_flip($selected));
+    };
+
     // ------------------------------------------------------------------
     // Positionen anlegen
     // ------------------------------------------------------------------
     if ($getMode === 'apply') {
         SecurityUtils::validateCsrfToken((string) ($_POST['adm_csrf_token'] ?? ''));
-        $plans = $buildPlans($getYear);
+        $plans = $filterPlans($buildPlans($getYear));
 
         $gDb->startTransaction();
         $count = 0;
@@ -122,7 +132,7 @@ try {
             $bookingService->applyOps((int) $usrId, $plan['ops']);
             $count++;
         }
-        foreach ($buildPlans($getYear) as $plan) {
+        foreach ($filterPlans($buildPlans($getYear)) as $plan) {
             if ($plan['state'] !== WorkBillingPlanner::STATE_BILLED) {
                 $sum += $plan['amount'];
             }
@@ -160,7 +170,13 @@ try {
     $page->addHtml(mf_year_switch_html($getYear, $years, $selfUrl, array(),
         $gL10n->get('PLG_MEMBERSHIPFEE_WORK_BILLING_DESC', array($getYear))));
 
-    $plans = $buildPlans($getYear);
+    // Mitgliederauswahl: waehlbar sind alle Mitglieder mit etwas abzurechnen (bzw. mit Position) im Leistungsjahr
+    $allPlans = $buildPlans($getYear);
+    $filterForm = new HtmlForm('work_billing_filter_form', '', $page, array('type' => 'navbar', 'setFocus' => false));
+    mf_member_filter_add($filterForm, $page, 'work_billing', array_keys($allPlans), 'PLG_MEMBERSHIPFEE_WORK_BILLING_MEMBERQUERY_DESC');
+    $page->addHtml($filterForm->show(false));
+
+    $plans = $filterPlans($allPlans);
     $stats = array('changes' => 0, 'open' => 0.0, 'billed' => 0.0, 'members' => 0);
     foreach ($plans as $plan) {
         if (count($plan['ops']) > 0) {

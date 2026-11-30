@@ -834,6 +834,7 @@
     <string name="PLG_MEMBERSHIPFEE_WORK_BILLING_HEADING">Work service billing #VAR1#</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_STAT_OPEN_AMOUNT">open or new</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_STAT_BILLED">already billed</string>
+    <string name="PLG_MEMBERSHIPFEE_WORK_BILLING_MEMBERQUERY_DESC">By default, all members with missing hours are billed. With this member selection billing can be limited to individual members, e.g. to schedule a member for the next collection in advance. Leave this field empty for no restriction.</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_BILLING_NOTHING">Nothing to bill for this year.</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_BILLING_APPLY">Create or update items (#VAR1#)</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_BILLING_DONE">Billing saved: #VAR1# member(s) changed, open total #VAR2#.</string>
