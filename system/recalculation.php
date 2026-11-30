@@ -214,7 +214,16 @@ if ($getMode == 'preview') // Default
         }
     }
 
-    $plans = $bookingService->planRecalculation($selectedRoleIds);
+    // Mitgliederauswahl (z. B. ein neues Mitglied vorab berechnen, damit es beim naechsten Einzug nicht vergessen wird)
+    $selectedUserIds = mf_member_filter_selection('recalculation');
+    if ($selectedUserIds !== null) {
+        $message .= '<strong>' . $gL10n->get('SYS_NOTE') . ':</strong> ' . $gL10n->get('PLG_MEMBERSHIPFEE_RECALCULATION_MEMBERQUERY_INFO') . '<br/><br/>';
+        foreach (list_members(array('LAST_NAME', 'FIRST_NAME'), 2, 'AND mem_usr_id IN (' . implode(',', $selectedUserIds) . ')') as $member) {
+            $message .= '- ' . SecurityUtils::encodeHTML($member['LAST_NAME'] . ', ' . $member['FIRST_NAME']) . '<br/>';
+        }
+    }
+
+    $plans = $bookingService->planRecalculation($selectedRoleIds, $selectedUserIds);
 
     $members = array();
     if (count($plans) > 0) {
@@ -257,6 +266,7 @@ if ($getMode == 'preview') // Default
         . '<p class="small text-muted">' . $gL10n->get('PLG_MEMBERSHIPFEE_RECALCULATION_PAGE_DESC') . '</p>');
     $filterForm = new HtmlForm('recalculation_filter_form', '', $page, array('type' => 'navbar', 'setFocus' => false));
     mf_role_filter_add($filterForm, $page, 'recalculation', 'PLG_MEMBERSHIPFEE_RECALCULATION_ROLLQUERY_DESC');
+    mf_member_filter_add($filterForm, $page, 'recalculation', $bookingService->recalculationMemberIds(), 'PLG_MEMBERSHIPFEE_RECALCULATION_MEMBERQUERY_DESC');
     $page->addHtml($filterForm->show(false));
 
     if (count($changes) > 0) {

@@ -36,6 +36,7 @@
     <string name="PLG_MEMBERSHIPFEE_BIC_MISSING">Die Erstellung der SEPA XML-Datei/Kontrolldatei wurde abgebrochen. Beim Konto #VAR1_BOLD# ist ein BIC erforderlich, da es sich um eine Kontoverbindung außerhalb EU/EWR handelt.</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_TERM_DAYS">Zahlungsziel (Tage)</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_TERM_DAYS_DESC">Gilt für Rechnungen an Überweiser, wenn unter Fälligkeit kein Datum gesetzt ist (Rechnungsdatum + Tage), und für die Frist der Mahnung. Lastschrift-Rechnungen haben kein Zahlungsziel, sie kündigen den Einzug an.</string>
+    <string name="PLG_MEMBERSHIPFEE_MEMBER_SELECTION">Mitgliederauswahl</string>
     <string name="PLG_MEMBERSHIPFEE_RECALCULATION_LOCKED_UPDATE">steht auf Rechnung #VAR1# und bleibt bei #VAR2# (neu wären #VAR3#). Zum Ändern die Position stornieren und neu berechnen.</string>
     <string name="PLG_MEMBERSHIPFEE_RECALCULATION_LOCKED_DELETE">steht auf Rechnung #VAR1# und bleibt bestehen (#VAR2#). Zum Entfernen die Position stornieren.</string>
     <string name="PLG_MEMBERSHIPFEE_BOOKING_ON_INVOICE">Die Position steht auf Rechnung #VAR1# und kann nicht mehr geändert oder gelöscht werden. Bitte stornieren.</string>
@@ -96,6 +97,8 @@
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_REGENERATE">PDF neu erzeugen (nur Administratoren, z. B. nach einem Layoutfehler)</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR">PDF zu Rechnung #VAR1# konnte nicht erzeugt werden: #VAR2#</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_UNAVAILABLE">Rechnungen werden ohne PDF erstellt (#VAR1#). Nummern, Liste und Export funktionieren trotzdem.</string>
+    <string name="PLG_MEMBERSHIPFEE_RECALCULATION_MEMBERQUERY_DESC">Standardmäßig werden bei einer Neuberechnung alle Mitglieder betrachtet. Über diese Mitgliederauswahl kann die Neuberechnung nur für einzelne Mitglieder durchgeführt werden, z. B. um ein neues Mitglied schon vorab für den nächsten Einzug vorzusehen. Zusammen mit der Rollenauswahl werden nur die gewählten Rollen der gewählten Mitglieder berechnet. Soll keine Einschränkung erfolgen, so ist dieses Feld leer zu lassen.</string>
+    <string name="PLG_MEMBERSHIPFEE_RECALCULATION_MEMBERQUERY_INFO">Aufgrund von Eintragungen in der Mitgliederauswahl wurde(n) für die Beitragsberechnung nur die folgende(n) Person(en) betrachtet:</string>
     <string name="PLG_MEMBERSHIPFEE_TEST_EMAIL">Testempfänger (Testbetrieb)</string>
     <string name="PLG_MEMBERSHIPFEE_TEST_EMAIL_DESC">Ist hier eine E-Mail-Adresse eingetragen, gehen alle E-Mails des Plugins (Rechnungen, Vorabinformationen, Zahlungserinnerungen, SEPA-Freigabe) an diese Adresse statt an die Mitglieder. Der Betreff nennt den eigentlichen Empfänger, der Versand wird nicht an der Rechnung vermerkt. Leer lassen für den normalen Betrieb.</string>
     <string name="PLG_MEMBERSHIPFEE_TEST_EMAIL_ACTIVE">Testbetrieb: Alle E-Mails gehen an &lt;strong&gt;#VAR1#&lt;/strong&gt; statt an die Mitglieder (Einstellungen → E-Mail-Benachrichtigungen).</string>

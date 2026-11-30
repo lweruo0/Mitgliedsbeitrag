@@ -2642,7 +2642,7 @@ function mf_role_filter_selection(string $key): ?array
  */
 function mf_role_filter_add(HtmlForm $form, HtmlPage $page, string $key, string $helpTextId): void
 {
-    global $gL10n, $gCurrentSession;
+    global $gL10n;
 
     $fieldId = $key . '_roleselection';
     $form->addSelectBox($fieldId, $gL10n->get('PLG_MEMBERSHIPFEE_ROLE_SELECTION'), mf_contribution_role_select_entries(), array(
@@ -2651,6 +2651,21 @@ function mf_role_filter_add(HtmlForm $form, HtmlPage $page, string $key, string 
         'helpTextId' => $helpTextId,
         'multiselect' => true
     ));
+
+    mf_filter_autosubmit_js($page, $fieldId, 'rolefilter', $key);
+}
+
+/**
+ * Mehrfachauswahl im Filter einer Seite sofort uebernehmen (ohne eigenen Button): die Seite wird per POST mit
+ * <$postFlag>=<$key> und den gewaehlten Werten neu geladen. Gemeinsamer Teil von Rollen- und Mitgliederauswahl.
+ *
+ * @param string $fieldId  ID des Auswahlfelds (zugleich Name der gesendeten Werte, mit [])
+ * @param string $postFlag rolefilter | memberfilter
+ * @param string $key      Schluessel der Seite (z. B. recalculation)
+ */
+function mf_filter_autosubmit_js(HtmlPage $page, string $fieldId, string $postFlag, string $key): void
+{
+    global $gCurrentSession;
 
     // Aenderung sofort uebernehmen; kurz warten, solange die Auswahlliste noch offen ist
     $page->addJavascript('
@@ -2677,7 +2692,7 @@ function mf_role_filter_add(HtmlForm $form, HtmlPage $page, string $key, string 
                     return;
                 }
                 var form = $("<form method=\"post\"></form>").attr("action", window.location.href);
-                form.append($("<input type=\"hidden\" name=\"rolefilter\">").val(' . json_encode($key) . '));
+                form.append($("<input type=\"hidden\" name=\"' . $postFlag . '\">").val(' . json_encode($key) . '));
                 form.append($("<input type=\"hidden\" name=\"adm_csrf_token\">").val(' . json_encode($gCurrentSession->getCsrfToken()) . '));
                 $.each(select.val() || [], function (i, value) {
                     form.append($("<input type=\"hidden\" name=\"' . $fieldId . '[]\">").val(value));
@@ -2698,6 +2713,79 @@ function mf_role_filter_add(HtmlForm $form, HtmlPage $page, string $key, string 
             select.on("change", schedule);
             select.on("select2:close", schedule);
         })();', true);
+}
+
+/**
+ * Mitgliederauswahl einer Seite (bisher nur Neuberechnung), Gegenstueck zu mf_role_filter_selection().
+ *
+ * Das Auswahlfeld (mf_member_filter_add()) sendet memberfilter=<key> und die gewaehlten Mitglieder; die Auswahl
+ * wird in der Sitzung gespeichert (leer = alle Mitglieder) und die Seite per GET neu geladen.
+ *
+ * @param string $key recalculation
+ * @return array<int, int>|null gewaehlte usr_id oder null = alle Mitglieder
+ */
+function mf_member_filter_selection(string $key): ?array
+{
+    $sessionKey = $key . '_usr_sel';
+    if (($_POST['memberfilter'] ?? '') === $key) {
+        $selected = array();
+        if (isset($_POST[$key . '_memberselection']) && is_array($_POST[$key . '_memberselection'])) {
+            $selected = array_values(array_filter(array_map('intval', $_POST[$key . '_memberselection'])));
+        }
+        if (count($selected) > 0) {
+            $_SESSION['pMembershipFee'][$sessionKey] = $selected;
+        } else {
+            unset($_SESSION['pMembershipFee'][$sessionKey]);
+        }
+        admRedirect(CURRENT_URL);
+        exit();
+    }
+
+    $selected = $_SESSION['pMembershipFee'][$sessionKey] ?? null;
+    return (is_array($selected) && count($selected) > 0) ? array_map('intval', $selected) : null;
+}
+
+/**
+ * Auswahlfeld "Mitgliederauswahl" im Filter einer Seite (siehe mf_member_filter_selection()).
+ *
+ * @param array<int, int> $usrIds  waehlbare Mitglieder (usr_id); gewaehlte Mitglieder bleiben immer waehlbar
+ * @param string          $key     recalculation
+ * @param string          $helpTextId Hilfetext zur Mitgliederauswahl
+ */
+function mf_member_filter_add(HtmlForm $form, HtmlPage $page, string $key, array $usrIds, string $helpTextId): void
+{
+    global $gL10n, $gProfileFields;
+
+    $selected = mf_member_filter_selection($key) ?? array();
+    $usrIds = array_values(array_unique(array_merge(array_map('intval', $usrIds), $selected)));
+
+    $entries = array();
+    if (count($usrIds) > 0) {
+        $fields = array('LAST_NAME', 'FIRST_NAME');
+        if ((int) $gProfileFields->getProperty('BIRTHDAY', 'usf_id') > 0) {
+            $fields[] = 'BIRTHDAY';
+        }
+        $members = list_members($fields, 2, 'AND mem_usr_id IN (' . implode(',', $usrIds) . ')');
+        foreach ($members as $usrId => $member) {
+            $label = trim((string) $member['LAST_NAME']) . ', ' . trim((string) $member['FIRST_NAME']);
+            if (!empty($member['BIRTHDAY'])) {
+                // Geburtsjahr unterscheidet gleichnamige Mitglieder
+                $label .= ' (' . substr((string) $member['BIRTHDAY'], 0, 4) . ')';
+            }
+            $entries[(int) $usrId] = array((int) $usrId, $label);
+        }
+        uasort($entries, static fn (array $x, array $y): int => strnatcasecmp($x[1], $y[1]));
+    }
+
+    $fieldId = $key . '_memberselection';
+    $form->addSelectBox($fieldId, $gL10n->get('PLG_MEMBERSHIPFEE_MEMBER_SELECTION'), array_values($entries), array(
+        'defaultValue' => count($selected) > 0 ? $selected : '',
+        'showContextDependentFirstEntry' => false,
+        'helpTextId' => $helpTextId,
+        'multiselect' => true
+    ));
+
+    mf_filter_autosubmit_js($page, $fieldId, 'memberfilter', $key);
 }
 
 /**

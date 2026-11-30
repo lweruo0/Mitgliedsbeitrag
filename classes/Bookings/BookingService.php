@@ -176,17 +176,17 @@ class BookingService
     // ------------------------------------------------------------------
 
     /**
-     * Plant die Neuberechnung fuer alle betroffenen Mitglieder.
+     * Mitglieder, die die Neuberechnung betrachtet: Mitglieder einer Beitragsrolle im Beitragsjahr und Mitglieder
+     * mit offenen Rollenpositionen des Beitragsjahres (z. B. Rolle inzwischen beendet).
      *
-     * @param array<int, int>|null $selectedRoleIds
-     * @return array<int, array{waiting:bool, ops:array, info:array}> usr_id => Plan (nur Mitglieder mit Aenderungen oder Hinweisen)
+     * @param array<int, array<string, mixed>> $roles Beitragsrollen (siehe getPlannerRoles())
+     * @return array{0: array<int, array<int, int>>, 1: array<int, array<int, array<string, mixed>>>}
+     *         usr_id => rol_ids im Beitragsjahr, usr_id => Positionen des Mitgliedsbeitrags
      */
-    public function planRecalculation(?array $selectedRoleIds = null): array
+    private function recalculationMembers(array $roles, int $year): array
     {
         global $gCurrentOrgId;
 
-        $year = getContributionYear();
-        $roles = $this->getPlannerRoles();
         $membership = CollectionScope::membership((int) $gCurrentOrgId);
 
         // Mitglieder je Rolle im Beitragsjahr
@@ -209,6 +209,37 @@ class BookingService
                     $memberRoles[$usrId] = array();
                 }
             }
+        }
+        return array($memberRoles, $allPositions);
+    }
+
+    /**
+     * usr_id aller Mitglieder, die fuer die Neuberechnung in Frage kommen (Auswahlliste "Mitgliederauswahl").
+     *
+     * @return array<int, int>
+     */
+    public function recalculationMemberIds(): array
+    {
+        [$memberRoles] = $this->recalculationMembers($this->getPlannerRoles(), getContributionYear());
+        return array_map('intval', array_keys($memberRoles));
+    }
+
+    /**
+     * Plant die Neuberechnung fuer alle betroffenen Mitglieder.
+     *
+     * @param array<int, int>|null $selectedRoleIds nur diese Beitragsrollen (null = alle)
+     * @param array<int, int>|null $selectedUserIds nur diese Mitglieder (null = alle)
+     * @return array<int, array{waiting:bool, ops:array, info:array}> usr_id => Plan (nur Mitglieder mit Aenderungen oder Hinweisen)
+     */
+    public function planRecalculation(?array $selectedRoleIds = null, ?array $selectedUserIds = null): array
+    {
+        $year = getContributionYear();
+        $roles = $this->getPlannerRoles();
+        [$memberRoles, $allPositions] = $this->recalculationMembers($roles, $year);
+
+        // Mitgliederauswahl: nur die gewaehlten Mitglieder neu berechnen (z. B. ein neues Mitglied vorab)
+        if ($selectedUserIds !== null) {
+            $memberRoles = array_intersect_key($memberRoles, array_flip(array_map('intval', $selectedUserIds)));
         }
 
         $options = array(

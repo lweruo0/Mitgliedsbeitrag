@@ -36,6 +36,7 @@
     <string name="PLG_MEMBERSHIPFEE_BIC_MISSING">The creation of the SEPA XML file / control file was aborted. Account #VAR1_BOLD# requires a BIC because it is not an EU / EEA account.</string>    
     <string name="PLG_MEMBERSHIPFEE_INVOICE_TERM_DAYS">Payment term (days)</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_TERM_DAYS_DESC">Used for invoices paid by bank transfer when no due date is set (invoice date + days) and for the dunning deadline. Direct debit invoices announce the collection instead.</string>
+    <string name="PLG_MEMBERSHIPFEE_MEMBER_SELECTION">Member selection</string>
     <string name="PLG_MEMBERSHIPFEE_RECALCULATION_LOCKED_UPDATE">is on invoice #VAR1# and stays at #VAR2# (new would be #VAR3#). Cancel the position to change it.</string>
     <string name="PLG_MEMBERSHIPFEE_RECALCULATION_LOCKED_DELETE">is on invoice #VAR1# and is kept (#VAR2#). Cancel the position to remove it.</string>
     <string name="PLG_MEMBERSHIPFEE_BOOKING_ON_INVOICE">The position is on invoice #VAR1# and can no longer be changed or deleted. Please cancel it.</string>
@@ -96,6 +97,8 @@
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_REGENERATE">Regenerate PDF (administrators only)</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR">PDF for invoice #VAR1# could not be created: #VAR2#</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_UNAVAILABLE">Invoices are created without PDF (#VAR1#). Numbers, list and export still work.</string>
+    <string name="PLG_MEMBERSHIPFEE_RECALCULATION_MEMBERQUERY_DESC">By default, all members are considered in a recalculation. With this member selection the recalculation can be limited to individual members, e.g. to schedule a new member for the next collection in advance. Combined with the role selection, only the selected roles of the selected members are calculated. Leave this field empty for no restriction.</string>
+    <string name="PLG_MEMBERSHIPFEE_RECALCULATION_MEMBERQUERY_INFO">Due to entries in the member selection only the following person(s) were considered for the contribution calculation:</string>
     <string name="PLG_MEMBERSHIPFEE_TEST_EMAIL">Test recipient (test mode)</string>
     <string name="PLG_MEMBERSHIPFEE_TEST_EMAIL_DESC">If an address is entered here, all e-mails of the plugin go to this address instead of the members. The subject names the actual recipient; the dispatch is not recorded on the invoice. Leave empty for normal operation.</string>
     <string name="PLG_MEMBERSHIPFEE_TEST_EMAIL_ACTIVE">Test mode: all e-mails go to &lt;strong&gt;#VAR1#&lt;/strong&gt; instead of the members.</string>
