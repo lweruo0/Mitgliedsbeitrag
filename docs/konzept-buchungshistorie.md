@@ -62,6 +62,8 @@ offen → exportiert (SEPA-Datei) → eingezogen; jederzeit storniert. Ohne SEPA
 | Datum löschen (je Mitglied) | eingezogen → exportiert bzw. offen | Bezahlt leer; Fälligkeit, Sequenztyp, Mandatsänderung zurück |
 | Einzug verwerfen | exportiert → offen; Einzug verworfen | keine |
 | Stornieren | → storniert (optional ganze Lastschrift, Rollenentzug, Gebühr) | Beitrag neu; bei laufendem Einzug Fälligkeit leeren; zurückgegangene Erstlastschrift → wieder FRST |
+| Fehlbuchung löschen (ab 6.15.1) | nur manuelle Positionen ohne SEPA-Datei und ohne Rechnung, eingezogen (MAN) oder storniert: Position entfällt | wie Neuberechnung |
+| Kommentar (ab 6.15.1) | auch bei stornierten Positionen änderbar | keine |
 | Löschen am Jahresende | offene Positionen gelöschter Beiträge entfallen, Historie bleibt | wie bisher |
 
 ## Neuberechnung

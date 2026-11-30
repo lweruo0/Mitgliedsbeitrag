@@ -489,4 +489,7 @@
     <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_FEE">different open amount – the amount of the booking history is collected now</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_PAID_OPEN">paid in the profile but open items – the member is collected again now</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_UNPAID_NONE">contribution in the profile without open item – the member is no longer collected</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_COMMENT_EDIT">Edit comment</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_REMOVE">Delete wrong booking</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_REMOVE_CONFIRM">The item is removed from the booking history for good, as if it had never existed. Use this for wrong entries only: it is possible only for manually created items that are not in a SEPA file and not on an invoice. Keep a real returned debit or a waiver as a cancellation.</string>
 </resources>

@@ -36,7 +36,7 @@ try {
 
     $getMode = admFuncVariableIsValid($_GET, 'mode', 'string', array(
         'requireValue' => true,
-        'validValues' => array('add', 'edit', 'delete', 'reference', 'cancel', 'save_add', 'save_edit', 'save_delete', 'save_reference', 'save_cancel')
+        'validValues' => array('add', 'edit', 'delete', 'reference', 'cancel', 'comment', 'remove', 'save_add', 'save_edit', 'save_delete', 'save_reference', 'save_cancel', 'save_comment', 'save_remove')
     ));
     $getUserUuid = admFuncVariableIsValid($_GET, 'user_uuid', 'uuid');
     $getScope = admFuncVariableIsValid($_GET, 'scope', 'string', array('validValues' => array('', 'payments')));
@@ -133,6 +133,23 @@ try {
                 }
                 if ((string) ($position['mfb_invoice_no'] ?? '') !== '') {
                     throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_ON_INVOICE', array($position['mfb_invoice_no'])));
+                }
+                BookingStore::delete((int) $position['mfb_id']);
+                $bookingService->syncWorkFields((int) $position['mfb_usr_id']);
+                break;
+
+            case 'save_comment':
+                // stornierte Position: nur der Kommentar (ab 6.15.1)
+                if ($position === null || $position['mfb_status'] !== BookingStore::STATUS_CANCELLED) {
+                    throw new Exception('SYS_INVALID_PAGE_VIEW');
+                }
+                BookingStore::update((int) $position['mfb_id'], array('mfb_comment' => trim((string) ($_POST['booking_comment'] ?? ''))));
+                break;
+
+            case 'save_remove':
+                // Fehlbuchung loeschen (ab 6.15.1): nur manuelle Positionen ohne SEPA-Datei und ohne Rechnung
+                if ($position === null || !mf_booking_is_removable($position)) {
+                    throw new Exception('SYS_INVALID_PAGE_VIEW');
                 }
                 BookingStore::delete((int) $position['mfb_id']);
                 $bookingService->syncWorkFields((int) $position['mfb_usr_id']);
@@ -260,7 +277,9 @@ try {
         'edit' => 'PLG_MEMBERSHIPFEE_BOOKING_EDIT',
         'delete' => 'PLG_MEMBERSHIPFEE_BOOKING_DELETE',
         'reference' => 'PLG_MEMBERSHIPFEE_BOOKING_REFERENCE_EDIT',
-        'cancel' => 'PLG_MEMBERSHIPFEE_BOOKING_CANCEL'
+        'cancel' => 'PLG_MEMBERSHIPFEE_BOOKING_CANCEL',
+        'comment' => 'PLG_MEMBERSHIPFEE_BOOKING_COMMENT_EDIT',
+        'remove' => 'PLG_MEMBERSHIPFEE_BOOKING_REMOVE'
     );
     if ($getMode === 'cancel' && $position !== null && $position['mfb_status'] === BookingStore::STATUS_OPEN) {
         $headlines['cancel'] = 'PLG_MEMBERSHIPFEE_BOOKING_WAIVE';
@@ -294,6 +313,12 @@ try {
         $page->addHtml('<p>' . SecurityUtils::encodeHTML($position['mfb_rol_name']) . ' &middot; ' . mf_format_amount($position['mfb_amount'])
             . ' &middot; ' . mf_booking_label($position['mfb_status'])
             . ($position['mfb_reference'] ? ' &middot; ' . SecurityUtils::encodeHTML($position['mfb_reference']) : '') . '</p>');
+    }
+
+    // Kommentar nur bei stornierten Positionen, Loeschen nur bei Fehlbuchungen (ab 6.15.1)
+    if (($getMode === 'comment' && ($position === null || $position['mfb_status'] !== BookingStore::STATUS_CANCELLED))
+        || ($getMode === 'remove' && ($position === null || !mf_booking_is_removable($position)))) {
+        throw new Exception('SYS_INVALID_PAGE_VIEW');
     }
 
     $urlParams = array('mode' => 'save_' . $getMode);
@@ -366,6 +391,16 @@ try {
         case 'delete':
             $form->addDescription($gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_DELETE_CONFIRM'));
             $form->addSubmitButton('btn_delete', $gL10n->get('SYS_DELETE'), array('icon' => 'bi-trash'));
+            break;
+
+        case 'comment':
+            $form->addMultilineTextInput('booking_comment', $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_COMMENT'), (string) $position['mfb_comment'], 3);
+            $form->addSubmitButton('btn_save', $gL10n->get('SYS_SAVE'), array('icon' => 'bi-check-lg'));
+            break;
+
+        case 'remove':
+            $form->addDescription('<div class="alert alert-warning">' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_REMOVE_CONFIRM') . '</div>');
+            $form->addSubmitButton('btn_delete', $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_REMOVE'), array('icon' => 'bi-trash3', 'class' => 'btn-danger'));
             break;
 
         case 'reference':

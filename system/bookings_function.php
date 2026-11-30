@@ -177,6 +177,14 @@ function mf_render_bookings(int $usrId, string $userUuid, bool $withActions = tr
             if ($status === BookingStore::STATUS_COLLECTED) {
                 $actions[] = '<a class="admidio-icon-link" href="' . SecurityUtils::encodeUrl($editUrl, array('mode' => 'reference', 'mfb_id' => $position['mfb_id'])) . '"><i class="bi bi-tag" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_REFERENCE_EDIT') . '"></i></a>';
             }
+            // stornierte Positionen: nur noch den Kommentar aendern (ab 6.15.1)
+            if ($status === BookingStore::STATUS_CANCELLED) {
+                $actions[] = '<a class="admidio-icon-link" href="' . SecurityUtils::encodeUrl($editUrl, array('mode' => 'comment', 'mfb_id' => $position['mfb_id'])) . '"><i class="bi bi-chat-left-text" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_COMMENT_EDIT') . '"></i></a>';
+            }
+            // Fehlbuchung: manuelle Position ohne SEPA-Datei und ohne Rechnung, eingezogen (MAN) oder storniert (ab 6.15.1)
+            if (mf_booking_is_removable($position)) {
+                $actions[] = '<a class="admidio-icon-link" href="' . SecurityUtils::encodeUrl($editUrl, array('mode' => 'remove', 'mfb_id' => $position['mfb_id'])) . '"><i class="bi bi-trash3 text-danger" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_REMOVE') . '"></i></a>';
+            }
             if ($status !== BookingStore::STATUS_CANCELLED && !$editable) {
                 // offene Position auf einer Rechnung: erlassen/reduzieren; sonst Storno der Lastschrift
                 $cancelTitle = $gL10n->get($status === BookingStore::STATUS_OPEN ? 'PLG_MEMBERSHIPFEE_BOOKING_WAIVE' : 'PLG_MEMBERSHIPFEE_BOOKING_CANCEL');
@@ -409,4 +417,21 @@ function mf_render_work_tab(int $usrId, bool $withInputLink = false): string
         }
     }
     return $html . '</tbody></table></div>';
+}
+
+/**
+ * Darf eine Position als Fehlbuchung geloescht werden (ab 6.15.1)? Nur manuell angelegte Positionen, die in keiner
+ * SEPA-Datei und auf keiner Rechnung stehen und schon eingezogen (Zahlung ohne SEPA-Datei) oder storniert sind.
+ * Offene manuelle Positionen ohne Rechnung haben ihr eigenes Loeschen; echte Lastschriften und Rechnungen nie.
+ *
+ * @param array<string, mixed> $position
+ */
+function mf_booking_is_removable(array $position): bool
+{
+    return in_array($position['mfb_source'], array(BookingStore::SOURCE_MANUAL, \Plugins\MembershipFee\classes\Bookings\CollectionScope::SOURCE_WORK_MANUAL), true)
+        && in_array($position['mfb_status'], array(BookingStore::STATUS_COLLECTED, BookingStore::STATUS_CANCELLED), true)
+        && $position['mfb_run_id'] === null
+        && (string) ($position['mfb_invoice_no'] ?? '') === ''
+        && (string) ($position['mfb_import_ref'] ?? '') === ''
+        && ($position['mfb_status'] !== BookingStore::STATUS_COLLECTED || (string) $position['mfb_method'] === BookingStore::METHOD_MANUAL);
 }

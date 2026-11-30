@@ -938,4 +938,7 @@
     <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_FEE">anderer offener Betrag – eingezogen wird jetzt der Betrag der Buchungshistorie</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_PAID_OPEN">im Profil bezahlt, aber offene Positionen – das Mitglied kommt jetzt wieder in den Einzug</string>
     <string name="PLG_MEMBERSHIPFEE_WORK_FIELDS_UNPAID_NONE">Beitrag im Profil ohne offene Position – das Mitglied kommt jetzt nicht mehr in den Einzug</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_COMMENT_EDIT">Kommentar bearbeiten</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_REMOVE">Fehlbuchung löschen</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_REMOVE_CONFIRM">Die Position wird endgültig aus der Buchungshistorie entfernt, als hätte es sie nie gegeben. Nur für Fehleingaben verwenden: Möglich ist das nur bei manuell angelegten Positionen, die in keiner SEPA-Datei und auf keiner Rechnung stehen. Eine echte Rücklastschrift oder einen Erlass bitte als Storno stehen lassen.</string>
 </resources>
