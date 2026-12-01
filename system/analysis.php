@@ -99,6 +99,28 @@ $columnValues[] = (($beitrag['BEITRAG_kto_anzahl']+$beitrag['BEITRAG_rech_anzahl
 $table->addRowByArray($columnValues);
 
 $page->addHtml($table->show(false));
+
+// offen aus anderen Jahren desselben Buchungskreises (T-L7): wird mit dem gewaehlten Jahr nicht eingezogen
+$otherYears = mf_open_other_years($mfScope, (int) $beitrag['year']);
+if (count($otherYears) > 0) {
+    $testsUrl = SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/tests.php');
+    $rowsHtml = '';
+    $otherTotal = 0.0;
+    foreach ($otherYears as $otherYear => $data) {
+        $otherTotal += $data['amount'];
+        $rowsHtml .= '<tr><td>' . (int) $otherYear . '</td><td class="text-end">' . $data['count'] . '</td>'
+            . '<td class="text-end text-nowrap">' . mf_format_amount($data['amount']) . '</td></tr>';
+    }
+    $page->addHtml('<div class="alert alert-warning mt-3 mb-2" role="alert"><i class="bi bi-exclamation-triangle"></i> '
+        . $gL10n->get('PLG_MEMBERSHIPFEE_ANALYSIS_OTHER_YEARS', array(mf_format_amount($otherTotal), (int) $beitrag['year']))
+        . ' <a href="' . $testsUrl . '">' . $gL10n->get('PLG_MEMBERSHIPFEE_TESTS') . '</a></div>'
+        . '<div class="table-responsive"><table class="table table-sm table-striped mb-3" style="max-width: 30rem;"><thead><tr>'
+        . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_YEAR') . '</th>'
+        . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_NUMBER') . '</th>'
+        . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_PENDING') . '</th>'
+        . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table></div>');
+}
+
 $page->addHtml('<strong>'.$gL10n->get('SYS_NOTE').':</strong> '.$gL10n->get('PLG_MEMBERSHIPFEE_MEMBERS_CONTRIBUTION_DESC'));
 
 $page->addHtml(closeGroupBox());

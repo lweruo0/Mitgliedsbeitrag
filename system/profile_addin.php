@@ -27,8 +27,10 @@ if (isset($page, $user) && is_object($page) && is_object($user) && method_exists
         if ($pmbUserId > 0 && isUserAuthorized()) {
             $pmbHistoryUrl = SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/bookings.php', array('user_uuid' => $user->getValue('usr_uuid')));
             $page->assignSmartyVariable('pmbBookingsTitle', $gL10n->get('PLG_MEMBERSHIPFEE_BOOKINGS_TAB'));
+            // Stand je Jahr und Buchungskreis ueber der Positionsliste (ersetzt die frueheren Profilfelder, T-F7)
             $page->assignSmartyVariable('pmbBookingsHtml',
-                '<p><a class="btn btn-secondary" href="' . $pmbHistoryUrl . '"><i class="bi bi-clock-history"></i> '
+                mf_render_account_overview($pmbUserId)
+                . '<p><a class="btn btn-secondary" href="' . $pmbHistoryUrl . '"><i class="bi bi-clock-history"></i> '
                 . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_HISTORY_EDIT') . '</a></p>'
                 . mf_render_bookings($pmbUserId, (string) $user->getValue('usr_uuid'), false));
         }

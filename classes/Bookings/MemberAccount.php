@@ -161,6 +161,31 @@ final class MemberAccount
     }
 
     /**
+     * Stand je Jahr fuer die Mitgliedersicht (Profil-Registerkarte, Kachel; docs/konzept-ohne-profilfelder.md, T-F7).
+     *
+     * @param array<int, array<string, mixed>> $positions Positionen eines Mitglieds in einem Buchungskreis
+     * @return array<int, array{total: float, open: float, exported: float, collected: float, cancelled: float, state: string, paid: string}>
+     *         Jahr => yearSummary(), nur Jahre mit Forderung (nicht nur Stornos), neuestes Jahr zuerst
+     */
+    public static function overview(array $positions): array
+    {
+        $years = array();
+        foreach ($positions as $position) {
+            $years[(int) $position['mfb_year']] = true;
+        }
+        krsort($years);
+
+        $overview = array();
+        foreach (array_keys($years) as $year) {
+            $summary = self::yearSummary($positions, $year);
+            if ($summary['state'] !== self::STATE_NONE) {
+                $overview[$year] = $summary;
+            }
+        }
+        return $overview;
+    }
+
+    /**
      * Abgleich Profilfelder ↔ Arbeitsstand fuer die Pruefung "Profilfelder ↔ Buchungshistorie".
      * Verglichen wird, was fuer den Einzug zaehlt: Betrag (nur wenn nicht bezahlt) und bezahlt/offen.
      *

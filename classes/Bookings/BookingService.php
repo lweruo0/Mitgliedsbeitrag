@@ -318,13 +318,15 @@ class BookingService
     {
         global $gCurrentOrgId;
 
+        $year = getContributionYear();
         $positions = array_values(CollectionScope::membership((int) $gCurrentOrgId)->filterPositions(BookingStore::getByUser($usrId)));
         foreach ($positions as $position) {
-            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED) {
+            // nur ein laufender Einzug desselben Beitragsjahres sperrt (ab 7.0.0 Einzug je Jahr, E10)
+            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && (int) $position['mfb_year'] === $year) {
                 return array();
             }
         }
-        return ContributionPlanner::planIndividual($desired, $configuredKeys, $positions, getContributionYear());
+        return ContributionPlanner::planIndividual($desired, $configuredKeys, $positions, $year);
     }
 
     // ------------------------------------------------------------------

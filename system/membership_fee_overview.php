@@ -45,9 +45,15 @@ if ($gValidLogin && isUserAuthorized())
     $mfPaid = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_PAID, true);
     $mfDue = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_DUEDATE, true);
 
+    // Stand je Jahr und Buchungskreis (beide Buchungskreise nur in der Mitgliedersicht, T-L7)
+    $mfOverview = mf_render_account_overview((int) $gCurrentUserId, true);
+
     if ($mfFee === '')
     {
-        echo $gL10n->get('PLG_MEMBERSHIPFEE_OVERVIEW_NO_DATA', array($user->getValue('FIRST_NAME'), $user->getValue('LAST_NAME')));
+        if ($mfOverview === '')
+        {
+            echo $gL10n->get('PLG_MEMBERSHIPFEE_OVERVIEW_NO_DATA', array($user->getValue('FIRST_NAME'), $user->getValue('LAST_NAME')));
+        }
     }
     else 
     {
@@ -70,6 +76,7 @@ if ($gValidLogin && isUserAuthorized())
         }
         echo $form->show();
     }
+    echo $mfOverview;
 }
 else
 {

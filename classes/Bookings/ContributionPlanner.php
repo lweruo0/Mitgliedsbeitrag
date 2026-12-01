@@ -5,7 +5,8 @@
  *
  * Ermittelt fuer ein Mitglied, welche offenen Buchungspositionen angelegt, geaendert oder geloescht
  * werden muessen. Regeln (siehe docs/konzept-buchungshistorie.md):
- *  - Mitglieder mit einem laufenden Einzug (Position im Status "exportiert") werden uebersprungen.
+ *  - Mitglieder mit einem laufenden Einzug im Beitragsjahr (Position des Jahres im Status "exportiert") werden
+ *    uebersprungen; ein laufender Einzug eines anderen Jahres sperrt nicht (ab 7.0.0 Einzug je Jahr, E10).
  *  - Rollen ohne Beitragsgruppe: exportiert/eingezogen -> ueberspringen; storniert mit Rollenentzug ->
  *    ueberspringen; sonst offene Position mit dem aktuellen Rollenbeitrag.
  *  - Beitragsgruppen: Soll = hoechster Rollenbeitrag der Gruppe, Gebucht = exportierte und eingezogene
@@ -38,7 +39,7 @@ class ContributionPlanner
         $result = array('waiting' => false, 'ops' => array(), 'info' => array());
 
         foreach ($positions as $position) {
-            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED) {
+            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && (int) $position['mfb_year'] === $year) {
                 $result['waiting'] = true;
                 return $result;
             }

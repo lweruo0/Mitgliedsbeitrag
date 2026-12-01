@@ -172,4 +172,27 @@ final class MemberAccountTest extends TestCase
         self::assertSame(6.0, $debit['amount']);
         self::assertSame('', $debit['sequence']);
     }
+
+    public function testOverviewListsYearsWithClaimsNewestFirst(): void
+    {
+        $overview = MemberAccount::overview(array(
+            self::position(2025, 50.0, BookingStore::STATUS_COLLECTED, '2025-03-01'),
+            self::position(2027, 60.0, BookingStore::STATUS_OPEN),
+            self::position(2026, 60.0, BookingStore::STATUS_EXPORTED),
+            self::position(2026, 10.0, BookingStore::STATUS_COLLECTED, '2026-03-01'),
+            self::position(2024, 30.0, BookingStore::STATUS_CANCELLED)
+        ));
+
+        self::assertSame(array(2027, 2026, 2025), array_keys($overview));
+        self::assertSame(MemberAccount::STATE_OPEN, $overview[2027]['state']);
+        self::assertSame(MemberAccount::STATE_PARTIAL, $overview[2026]['state']);
+        self::assertSame(70.0, $overview[2026]['total']);
+        self::assertSame(MemberAccount::STATE_PAID, $overview[2025]['state']);
+        self::assertSame('2025-03-01', $overview[2025]['paid']);
+    }
+
+    public function testOverviewOfNoPositionsIsEmpty(): void
+    {
+        self::assertSame(array(), MemberAccount::overview(array()));
+    }
 }

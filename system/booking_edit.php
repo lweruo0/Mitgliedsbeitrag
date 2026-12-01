@@ -46,7 +46,10 @@ try {
     $pPreferences = new ConfigTable();
     $pPreferences->read();
     // Buchungskreis: bei einer vorhandenen Position deren Buchungskreis (siehe BookingService::cancel), sonst Parameter scope
-    $bookingService = new BookingService($pPreferences->config, mf_collection_scope());
+    $editScope = mf_collection_scope();
+    $bookingService = new BookingService($pPreferences->config, $editScope);
+    // Standardjahr neuer Positionen: das gewaehlte Jahr des Buchungskreises (Arbeitsdienst = Leistungsjahr), T-L3
+    $defaultYear = mf_selected_year($editScope);
 
     $user = new User($gDb, $gProfileFields);
 
@@ -98,9 +101,9 @@ try {
                 }
                 $text = trim((string) ($_POST['booking_text'] ?? ''));
                 $text = ($text === '') ? trim($bookingService->getPrefix() . ' ' . $label) : $text;
-                $year = (int) ($_POST['booking_year'] ?? getContributionYear());
+                $year = (int) ($_POST['booking_year'] ?? $defaultYear);
                 $gDb->startTransaction();
-                $count = $bookingService->addManual($targetUserIds, $label, $amount, $text, $year > 0 ? $year : getContributionYear(), trim((string) ($_POST['booking_comment'] ?? '')));
+                $count = $bookingService->addManual($targetUserIds, $label, $amount, $text, $year > 0 ? $year : $defaultYear, trim((string) ($_POST['booking_comment'] ?? '')));
                 $gDb->endTransaction();
                 $message = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_ADDED', array($count));
                 break;
@@ -373,7 +376,7 @@ try {
                 'maxLength' => 140,
                 'helpTextId' => 'PLG_MEMBERSHIPFEE_BOOKING_TEXT_DESC'
             ));
-            $form->addInput('booking_year', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR'), (string) ($position['mfb_year'] ?? getContributionYear()), array(
+            $form->addInput('booking_year', $gL10n->get($editScope->isMembership() ? 'PLG_MEMBERSHIPFEE_CONTRIBUTION_YEAR' : 'PLG_MEMBERSHIPFEE_WORK_YEAR'), (string) ($position['mfb_year'] ?? $defaultYear), array(
                 'type' => 'number',
                 'minNumber' => 2000,
                 'maxNumber' => 9999

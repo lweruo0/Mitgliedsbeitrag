@@ -927,6 +927,14 @@
     <string name="PLG_MEMBERSHIPFEE_OLD_OPEN_YEAR">Jahr</string>
     <string name="PLG_MEMBERSHIPFEE_OLD_OPEN_AGE">offen seit</string>
     <string name="PLG_MEMBERSHIPFEE_OLD_OPEN_DAYS">#VAR1# Tagen</string>
+    <string name="PLG_MEMBERSHIPFEE_ANALYSIS_OTHER_YEARS">Offen aus anderen Jahren: #VAR1#. Diese Beträge sind oben nicht enthalten und werden mit #VAR2# nicht eingezogen – im jeweiligen Jahr abrechnen, stornieren oder erlassen. Einzelheiten unter</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_YEAR">Jahr</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_SCOPE">Buchungskreis</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_TOTAL">Forderung</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_OPEN">offen</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_IN_COLLECTION">im Einzug</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_PARTIAL">teilweise bezahlt</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_PAID">bezahlt</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7">Umstellung auf 7.0</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_DESC">Ab Version 7.0 werden Beitrag, Beitragstext, Fälligkeit, Sequenztyp und Bezahlt aus der Buchungshistorie und den Rechnungen berechnet. Die früheren Profilfelder dafür werden nicht mehr gelesen oder geschrieben und können hier gelöscht werden. Der Punkt verschwindet danach.</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_INTRO">Seit Version 7.0 stehen Beitrag, Beitragstext, Fälligkeit, Sequenztyp und Bezahlt nicht mehr im Profil: Sie werden je Beitrags- bzw. Leistungsjahr aus den Positionen der Buchungshistorie berechnet, Einzugsdatum und ein von Hand gewählter Sequenztyp stehen an der Rechnung. Die früheren Profilfelder werden nicht mehr gelesen oder geschrieben. Hier lassen sie sich mit ihren Werten löschen (die Änderungshistorie bleibt).</string>

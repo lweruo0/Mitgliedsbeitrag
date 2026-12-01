@@ -927,6 +927,14 @@
     <string name="PLG_MEMBERSHIPFEE_OLD_OPEN_YEAR">Year</string>
     <string name="PLG_MEMBERSHIPFEE_OLD_OPEN_AGE">open since</string>
     <string name="PLG_MEMBERSHIPFEE_OLD_OPEN_DAYS">#VAR1# days</string>
+    <string name="PLG_MEMBERSHIPFEE_ANALYSIS_OTHER_YEARS">Open from other years: #VAR1#. These amounts are not included above and are not collected with #VAR2# – bill, cancel or waive them in their own year. Details under</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_YEAR">Year</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_SCOPE">Collection</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_TOTAL">Amount due</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_OPEN">open</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_IN_COLLECTION">in collection</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_PARTIAL">partly paid</string>
+    <string name="PLG_MEMBERSHIPFEE_ACCOUNT_STATE_PAID">paid</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7">Upgrade to 7.0</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_DESC">From version 7.0 contribution, contribution text, due date, sequence type and paid date are calculated from the booking history and the invoices. The former profile fields are no longer read or written and can be deleted here. This entry disappears afterwards.</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_INTRO">Since version 7.0 contribution, contribution text, due date, sequence type and paid date are no longer stored in the profile: they are calculated per year from the booking history, the collection date and a manually chosen sequence type are stored on the invoice. The former profile fields are no longer read or written. They can be deleted here together with their values (the change history is kept).</string>

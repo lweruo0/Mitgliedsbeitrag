@@ -372,6 +372,66 @@ function mf_collection_year_label(CollectionScope $scope): string
     return (string) mf_selected_year($scope);
 }
 
+/**
+ * Stand je Jahr und Buchungskreis fuer die Mitgliedersicht (Profil-Registerkarte "Beitraege", Kachel), T-F7/T-L7.
+ *
+ * Ersetzt die frueheren Profilfelder Beitrag/Bezahlt im Profil: je Zeile Buchungskreis, Jahr, Forderung, offen,
+ * im Einzug, eingezogen und Zustand (bezahlt am ...). Nur hier stehen beide Buchungskreise nebeneinander.
+ *
+ * @param bool $compact kurze Fassung fuer die Kachel (ohne Spalten offen/im Einzug/eingezogen)
+ */
+function mf_render_account_overview(int $usrId, bool $compact = false): string
+{
+    global $gL10n, $gCurrentOrgId;
+
+    $orgId = (int) $gCurrentOrgId;
+    $positions = BookingStore::getByUser($usrId);
+    $rows = array();
+    foreach (array(CollectionScope::membership($orgId), CollectionScope::work($orgId)) as $scope) {
+        $label = $gL10n->get($scope->isMembership() ? 'PLG_MEMBERSHIPFEE_SCOPE_MF' : 'PLG_MEMBERSHIPFEE_SCOPE_AD');
+        foreach (MemberAccount::overview(array_values($scope->filterPositions($positions))) as $year => $summary) {
+            $rows[] = array('year' => (int) $year, 'scope' => $label, 'membership' => $scope->isMembership(), 'summary' => $summary);
+        }
+    }
+    if (count($rows) === 0) {
+        return '';
+    }
+    // neuestes Jahr zuerst, im selben Jahr Mitgliedsbeitrag vor Arbeitsdienst
+    usort($rows, static fn (array $a, array $b): int => array($b['year'], $b['membership']) <=> array($a['year'], $a['membership']));
+
+    $states = array(
+        MemberAccount::STATE_OPEN => array('PLG_MEMBERSHIPFEE_ACCOUNT_STATE_OPEN', 'danger'),
+        MemberAccount::STATE_IN_COLLECTION => array('PLG_MEMBERSHIPFEE_ACCOUNT_STATE_IN_COLLECTION', 'primary'),
+        MemberAccount::STATE_PARTIAL => array('PLG_MEMBERSHIPFEE_ACCOUNT_STATE_PARTIAL', 'warning'),
+        MemberAccount::STATE_PAID => array('PLG_MEMBERSHIPFEE_ACCOUNT_STATE_PAID', 'success')
+    );
+
+    $html = '<div class="table-responsive"><table class="table table-sm mb-3"><thead><tr>'
+        . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_ACCOUNT_YEAR') . '</th>'
+        . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_ACCOUNT_SCOPE') . '</th>'
+        . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_ACCOUNT_TOTAL') . '</th>'
+        . ($compact ? '' : '<th class="text-end">' . mf_booking_label(BookingStore::STATUS_OPEN) . '</th>'
+            . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_ACCOUNT_STATE_IN_COLLECTION') . '</th>'
+            . '<th class="text-end">' . mf_booking_label(BookingStore::STATUS_COLLECTED) . '</th>')
+        . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_STATUS') . '</th>'
+        . '</tr></thead><tbody>';
+    foreach ($rows as $row) {
+        $summary = $row['summary'];
+        [$stateText, $tone] = $states[$summary['state']] ?? array('', 'secondary');
+        $state = mf_badge($stateText !== '' ? $gL10n->get($stateText) : SecurityUtils::encodeHTML($summary['state']), $tone);
+        if ($summary['paid'] !== '') {
+            $state .= ' <small class="text-muted">' . mf_format_date($summary['paid']) . '</small>';
+        }
+        $html .= '<tr><td>' . $row['year'] . '</td><td>' . SecurityUtils::encodeHTML($row['scope']) . '</td>'
+            . '<td class="text-end text-nowrap">' . mf_format_amount($summary['total']) . '</td>'
+            . ($compact ? '' : '<td class="text-end text-nowrap">' . mf_format_amount($summary['open']) . '</td>'
+                . '<td class="text-end text-nowrap">' . mf_format_amount($summary['exported']) . '</td>'
+                . '<td class="text-end text-nowrap">' . mf_format_amount($summary['collected']) . '</td>')
+            . '<td class="text-nowrap">' . $state . '</td></tr>';
+    }
+    return $html . '</tbody></table></div>';
+}
+
 /** URL des Menuepunkts "Arbeitsdienst erfassen" (eigenes Recht ueber "Sichtbar für") */
 function mf_work_menu_url(): string
 {
@@ -1284,6 +1344,39 @@ function analyse_mem(?CollectionScope $scope = null)
     foreach (array('BEITRAG_kto', 'BEITRAG_rech', 'BEZAHLT_kto', 'BEZAHLT_rech') as $key) {
         $ret[$key] = round($ret[$key], 2);
     }
+    return $ret;
+}
+
+/**
+ * Offene und exportierte Positionen eines Buchungskreises aus anderen Jahren als $year (docs/konzept-ohne-profilfelder.md, T-L7).
+ *
+ * Der Einzug wirkt nur fuer das gewaehlte Jahr (E10); was in anderen Jahren noch offen oder im Einzug ist, zeigt die
+ * Beitragsanalyse deshalb getrennt je Jahr an, damit Nachforderungen nicht untergehen. Nur derselbe Buchungskreis.
+ *
+ * @return array<int, array{amount: float, count: int}> Jahr => Summe und Anzahl Mitglieder, nach Jahr absteigend
+ */
+function mf_open_other_years(CollectionScope $scope, int $year): array
+{
+    $byYear = array();
+    foreach (BookingStore::getByUsers(array(), array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED)) as $usrId => $positions) {
+        foreach ($scope->filterPositions($positions) as $position) {
+            $positionYear = (int) $position['mfb_year'];
+            if ($positionYear === $year) {
+                continue;
+            }
+            $byYear[$positionYear]['amount'] = ($byYear[$positionYear]['amount'] ?? 0.0) + (float) $position['mfb_amount'];
+            $byYear[$positionYear]['users'][(int) $usrId] = true;
+        }
+    }
+    $ret = array();
+    foreach ($byYear as $positionYear => $data) {
+        $amount = round($data['amount'], 2);
+        if (abs($amount) < 0.005) {
+            continue;   // z. B. Position und Gutschrift gleichen sich aus
+        }
+        $ret[$positionYear] = array('amount' => $amount, 'count' => count($data['users']));
+    }
+    krsort($ret);
     return $ret;
 }
 
