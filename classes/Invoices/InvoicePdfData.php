@@ -28,7 +28,8 @@ use Plugins\MembershipFee\classes\Work\WorkRules;
 final class InvoicePdfData
 {
     /** Versionsnummer der Datenstruktur (fuer die Templates) */
-    public const VERSION = 1;
+    /** 2 = mit Stornorechnungen ('stornos', ab 7.0.0) */
+    public const VERSION = 2;
 
     /**
      * @return array<string, mixed>|null null, wenn es die Rechnung (in dieser Organisation) nicht gibt
@@ -56,7 +57,8 @@ final class InvoicePdfData
         $cancelReason = '';
         $admission = false;
         $oneTimeRoles = self::oneTimeRoleIds();
-        foreach (BookingStore::getByInvoice($invoiceNo) as $position) {
+        $invoicePositions = BookingStore::getByInvoice($invoiceNo);
+        foreach ($invoicePositions as $position) {
             $cancelled = $position['mfb_status'] === BookingStore::STATUS_CANCELLED;
             if ($cancelled && (string) $position['mfb_storno_date'] > $cancelDate) {
                 $cancelDate = (string) $position['mfb_storno_date'];
@@ -126,6 +128,7 @@ final class InvoicePdfData
                 'member_number' => (string) $user->getValue('MEMBERNUMBER' . (int) $gCurrentOrgId)
             ),
             'positions' => $positions,
+            'stornos' => self::cancellations($invoiceNo, $invoicePositions),
             'creditor' => array(
                 'holder' => (string) ($bank['inhaber'] ?? ''),
                 'iban' => (string) ($bank['iban'] ?? ''),
@@ -176,5 +179,33 @@ final class InvoicePdfData
             $ids[(int) $row['rol_id']] = true;
         }
         return $ids;
+    }
+
+    /**
+     * Stornorechnungen der Rechnung fuer das Template adm_storno_* (es waehlt ueber den Parameter snr).
+     *
+     * @param array<int, array<string, mixed>> $positions alle Positionen der Rechnung
+     * @return array<string, array{number: string, date: string, reason: string, amount: float, positions: list<array{label: string, amount: float}>}>
+     */
+    private static function cancellations(string $invoiceNo, array $positions): array
+    {
+        $result = array();
+        foreach (CancellationStore::byInvoice($invoiceNo) as $cancellation) {
+            $number = (string) $cancellation['mfc_number'];
+            $items = array();
+            foreach ($positions as $position) {
+                if ((string) ($position['mfb_cancel_no'] ?? '') === $number) {
+                    $items[] = array('label' => (string) $position['mfb_rol_name'], 'amount' => (float) $position['mfb_amount']);
+                }
+            }
+            $result[$number] = array(
+                'number' => $number,
+                'date' => (string) $cancellation['mfc_date'],
+                'reason' => (string) ($cancellation['mfc_reason'] ?? ''),
+                'amount' => (float) $cancellation['mfc_amount'],
+                'positions' => $items
+            );
+        }
+        return $result;
     }
 }

@@ -161,6 +161,8 @@ try {
             \Plugins\MembershipFee\classes\Invoices\PaymentMethodStore::removeDataOfCurrentOrganization();
             // Rechnungskoepfe (die PDFs in adm_my_files bleiben liegen)
             \Plugins\MembershipFee\classes\Invoices\InvoiceStore::removeDataOfCurrentOrganization();
+            // Stornorechnungen (Belegkoepfe; die PDFs in adm_my_files bleiben liegen)
+            \Plugins\MembershipFee\classes\Invoices\CancellationStore::removeDataOfCurrentOrganization();
             $result .= ($result_bookings ? $gL10n->get('PLG_MEMBERSHIPFEE_UNINST_BOOKINGS_TABLE_DELETED') : $gL10n->get('PLG_MEMBERSHIPFEE_UNINST_BOOKINGS_DATA_DELETED'));
             $addinError = ProfileAddin::uninstall();
             if ($addinError !== '') {

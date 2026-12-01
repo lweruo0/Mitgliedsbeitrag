@@ -21,6 +21,7 @@ final class PdfBridge
 {
     public const TYPE_INVOICE = 'rechnung';
     public const TYPE_DUNNING = 'mahnung';
+    public const TYPE_CANCELLATION = 'storno';
 
     private static ?bool $loaded = null;
 
@@ -94,6 +95,29 @@ final class PdfBridge
         $path = \tc_lib_pdf_adm_save(self::templateId($kind, $type), array('nr' => $invoiceNo));
         $file = basename($path);
         if (!InvoiceNumber::isValidFileName($file)) {
+            throw new \RuntimeException('Unerwarteter Dateiname: ' . $file);
+        }
+        return $file;
+    }
+
+    /**
+     * Stornorechnung erzeugen und ablegen (Template adm_storno_*, Parameter nr und snr).
+     *
+     * @return string Dateiname (ohne Pfad), z. B. storno_2027-BS-0001.pdf
+     * @throws \RuntimeException
+     */
+    public static function createCancellation(string $invoiceNo, string $kind, string $cancelNo): string
+    {
+        $reason = self::unavailableReason();
+        if ($reason !== '') {
+            throw new \RuntimeException($reason);
+        }
+        if (!InvoiceNumber::isValid($invoiceNo) || !InvoiceNumber::isValidCancellation($cancelNo)) {
+            throw new \RuntimeException('Ungueltige Rechnungs- oder Stornonummer');
+        }
+        $path = \tc_lib_pdf_adm_save(self::templateId($kind, self::TYPE_CANCELLATION), array('nr' => $invoiceNo, 'snr' => $cancelNo));
+        $file = basename($path);
+        if ($file !== InvoiceNumber::cancellationFileName($cancelNo)) {
             throw new \RuntimeException('Unerwarteter Dateiname: ' . $file);
         }
         return $file;

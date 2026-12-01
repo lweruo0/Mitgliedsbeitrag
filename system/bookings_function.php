@@ -159,7 +159,8 @@ function mf_render_bookings(int $usrId, string $userUuid, bool $withActions = tr
             <td>' . SecurityUtils::encodeHTML((string) $position['mfb_method']) . '</td>
             <td>' . $fileName . '</td>
             <td>' . $roleText . '<br /><small class="text-muted">' . (int) $position['mfb_year']
-                . ((string) ($position['mfb_invoice_no'] ?? '') !== '' ? ' &middot; ' . mf_invoice_link((string) $position['mfb_invoice_no'], $pdfAvailable) : '') . '</small></td>
+                . ((string) ($position['mfb_invoice_no'] ?? '') !== '' ? ' &middot; ' . mf_invoice_link((string) $position['mfb_invoice_no'], $pdfAvailable) : '')
+                . ((string) ($position['mfb_cancel_no'] ?? '') !== '' ? ' &middot; ' . mf_cancellation_link((string) $position['mfb_cancel_no'], $pdfAvailable) : '') . '</small></td>
             <td style="text-align: right; white-space: nowrap;"><span' . $style . '>' . mf_format_amount($position['mfb_amount']) . '</span></td>
             <td><span' . $style . '>' . SecurityUtils::encodeHTML((string) $position['mfb_text']) . '</span></td>
             <td>' . SecurityUtils::encodeHTML((string) $position['mfb_reference']) . '</td>

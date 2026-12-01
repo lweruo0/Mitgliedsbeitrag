@@ -70,6 +70,7 @@ Zahlungen und Auswertungen; die Profilfelder „Beitrag“ und „Bezahlt“ wer
 | `mfb_comment` | text, null | Notizen (Storno, Nachlass, Import) |
 | `mfb_import_ref` | varchar(50), null | Herkunftskennung: `WINNER-<ID>` (Import des Buchungsjournals), `NACHLASS-<mfb_id>` (Nachlass zur Position mit dieser ID) |
 | `mfb_invoice_no` | varchar(20), null | Rechnungsnummer, sobald die Position auf einer Rechnung steht; danach nicht mehr bearbeitbar |
+| `mfb_cancel_no` | varchar(20), null | Nummer der Stornorechnung (ab 7.0.0), wenn die Position endgültig storniert wurde und auf einer Rechnung stand |
 
 Indizes: `(org_id, usr_id, year, rol_id)`, `(run_id)`, `(import_ref)`, `(org_id, invoice_no)`.
 
@@ -136,6 +137,22 @@ nicht gespeichert**, sondern aus den Positionen berechnet: `offen`, `im_einzug` 
 | `mfi_cancel_file` | varchar(100), null | PDF der stornierten Fassung |
 
 Index: `(org_id, usr_id)`.
+
+## `…_plugin_membershipfee_cancellations` – Stornorechnungen (ab 7.0.0)
+
+Eine Zeile je Stornorechnung: eigener Beleg mit eigener Nummer zu einer ausgestellten Rechnung, die unverändert
+bleibt. Die stornierten Positionen tragen die Nummer in `mfb_cancel_no`. Siehe `docs/konzept-stornorechnungen.md`.
+
+| Spalte | Typ | Inhalt |
+|---|---|---|
+| `mfc_id`, `mfc_org_id`, `mfc_usr_id` | integer | Schlüssel, Organisation, Mitglied |
+| `mfc_kind`, `mfc_year`, `mfc_seq` | varchar(2), integer | Buchungskreis (`mf`/`ad`), Jahr der Rechnung, laufende Nummer je Jahr und Kreis |
+| `mfc_number` | varchar(20) | Stornonummer, z. B. `2027-BS-0001`, `2025-ADS-0001` (eindeutig je Organisation) |
+| `mfc_invoice_no` | varchar(20) | stornierte Rechnung |
+| `mfc_date`, `mfc_reason` | date, varchar(100) | Stornodatum und -grund |
+| `mfc_amount` | decimal(10,2) | Summe der stornierten Positionen (Vorzeichen wie auf der Rechnung) |
+| `mfc_pdf_file` | varchar(100), null | abgelegtes PDF `storno_<nummer>.pdf` |
+| `mfc_usr_id_create`/`_change`, `mfc_timestamp_create`/`_change` | | Protokoll |
 
 ## `…_plugin_membershipfee_paymethods` – abweichende Zahlart
 

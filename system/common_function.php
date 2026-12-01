@@ -373,6 +373,48 @@ function mf_collection_year_label(CollectionScope $scope): string
 }
 
 /**
+ * Link auf das PDF einer Stornorechnung (invoice_file.php?storno=…, Recht wie mf_invoice_link()).
+ */
+function mf_cancellation_link(string $cancelNo, bool $pdfAvailable): string
+{
+    global $gL10n;
+
+    $text = $gL10n->get('PLG_MEMBERSHIPFEE_CANCELLATION') . ' ' . SecurityUtils::encodeHTML($cancelNo);
+    if (!$pdfAvailable) {
+        return $text;
+    }
+    $url = SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/invoice_file.php', array('storno' => $cancelNo));
+    return '<a class="text-nowrap" href="' . $url . '" target="_blank" rel="noopener" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_CANCELLATION_PDF_SHOW') . '">'
+        . '<i class="bi bi-file-earmark-minus"></i> ' . $text . '</a>';
+}
+
+/**
+ * Stornorechnungen nach dem Speichern als PDF ablegen (ohne PDF-Bibliothek nur die Nummern).
+ *
+ * @param list<string> $numbers BookingService::lastCancellations()
+ * @return string Meldung (mit fuehrendem Leerzeichen) oder ''
+ */
+function mf_cancellation_pdfs(array $numbers): string
+{
+    global $gL10n;
+
+    if (count($numbers) === 0) {
+        return '';
+    }
+    $message = ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_CANCELLATION_CREATED', array(implode(', ', $numbers)));
+    if (!\Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
+        return $message;
+    }
+    foreach ($numbers as $number) {
+        $error = \Plugins\MembershipFee\classes\Invoices\InvoiceService::createCancellationPdf($number);
+        if ($error !== '') {
+            $message .= ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($number, $error));
+        }
+    }
+    return $message;
+}
+
+/**
  * Stand je Jahr und Buchungskreis fuer die Mitgliedersicht (Profil-Registerkarte "Beitraege", Kachel), T-F7/T-L7.
  *
  * Ersetzt die frueheren Profilfelder Beitrag/Bezahlt im Profil: je Zeile Buchungskreis, Jahr, Forderung, offen,

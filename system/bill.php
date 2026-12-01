@@ -210,8 +210,14 @@ if ($getMode == 'prepare' && $getUserId != 0) {
 // ------------------------------------------------------------------
 $rows = array();
 $years = array();
+// Stornorechnungen je Rechnung (eigene Belege; die Rechnung bleibt, docs/konzept-stornorechnungen.md)
+$cancellationsByInvoice = array();
+foreach (\Plugins\MembershipFee\classes\Invoices\CancellationStore::search(array()) as $cancellation) {
+    $cancellationsByInvoice[(string) $cancellation['mfc_invoice_no']][] = (string) $cancellation['mfc_number'];
+}
 foreach (InvoiceStore::search(array('kind' => $mfScope->key())) as $invoice) {
     $status = $invoice['status'];
+    $stornos = $cancellationsByInvoice[(string) $invoice['mfi_invoice_no']] ?? array();
     $overdue = InvoiceStatus::isOverdue($status, $invoice['mfi_due_date'], $invoice['mfi_dunning_date'], DATE_NOW);
     $years[(int) $invoice['mfi_year']] = true;
     $rows[] = array(
@@ -227,7 +233,9 @@ foreach (InvoiceStore::search(array('kind' => $mfScope->key())) as $invoice) {
         'status' => $status,
         'overdue' => $overdue,
         'dunning' => (string) ($invoice['mfi_dunning_date'] ?? ''),
-        'pdf' => (string) ($status === InvoiceStatus::CANCELLED ? ($invoice['mfi_cancel_file'] ?? '') : ($invoice['mfi_pdf_file'] ?? ''))
+        // mit Stornorechnung bleibt die ausgestellte Rechnung der Beleg; die Storno-Fassung nur noch ohne (vor 7.0.0)
+        'pdf' => (string) ($status === InvoiceStatus::CANCELLED && count($stornos) === 0 ? ($invoice['mfi_cancel_file'] ?? '') : ($invoice['mfi_pdf_file'] ?? '')),
+        'stornos' => $stornos
     );
 }
 foreach (BookingStore::getByUsers(array(), array(BookingStore::STATUS_OPEN)) as $usrId => $positions) {
@@ -776,6 +784,9 @@ foreach ($rows as $index => $row) {
             $pdfCell .= ' <a class="admidio-icon-link" href="' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/invoice_file.php',
                 array('nr' => $row['invoice_no'], 'mode' => 'regenerate', 'adm_csrf_token' => $gCurrentSession->getCsrfToken())) . '" target="_blank" rel="noopener"><i class="bi bi-arrow-clockwise" title="'
                 . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_REGENERATE') . '"></i></a>';
+        }
+        foreach ($row['stornos'] ?? array() as $cancelNo) {
+            $pdfCell .= '<br/><small>' . mf_cancellation_link($cancelNo, true) . '</small>';
         }
     }
     $columnValues[] = $pdfCell;

@@ -189,6 +189,72 @@ class InvoiceService
     }
 
     /**
+     * Stornorechnungen anlegen: je Rechnung ein Beleg mit eigener Nummer (2027-BS-0001), die stornierten Positionen
+     * bekommen die Nummer (mfb_cancel_no). Die Rechnung selbst bleibt unveraendert. Laeuft in der Transaktion des
+     * Aufrufers; das PDF erzeugt createCancellationPdf() nach dem Speichern.
+     *
+     * @param array<string, array{year: int, amount: float, positions: list<array<string, mixed>>}> $plan CancellationPlanner::plan()
+     * @return list<string> vergebene Stornonummern
+     */
+    public static function createCancellations(array $plan, string $date, string $reason): array
+    {
+        $numbers = array();
+        foreach ($plan as $invoiceNo => $entry) {
+            $invoice = InvoiceStore::find((string) $invoiceNo);
+            if ($invoice === null) {
+                continue;
+            }
+            $kind = (string) $invoice['mfi_kind'];
+            $year = (int) $invoice['mfi_year'];
+            $number = null;
+            for ($attempt = 1; $attempt <= self::MAX_ATTEMPTS && $number === null; $attempt++) {
+                $seq = CancellationStore::nextSeq($year, $kind);
+                $candidate = InvoiceNumber::formatCancellation($year, $kind, $seq);
+                $id = CancellationStore::insert(array(
+                    'mfc_usr_id' => (int) $invoice['mfi_usr_id'],
+                    'mfc_kind' => $kind,
+                    'mfc_year' => $year,
+                    'mfc_seq' => $seq,
+                    'mfc_number' => $candidate,
+                    'mfc_invoice_no' => (string) $invoiceNo,
+                    'mfc_date' => substr($date, 0, 10),
+                    'mfc_reason' => mb_substr($reason, 0, 100),
+                    'mfc_amount' => $entry['amount']
+                ));
+                if ($id !== null) {
+                    $number = $candidate;
+                }
+            }
+            if ($number === null) {
+                throw new \RuntimeException('Stornonummer konnte nicht vergeben werden (' . $year . ', ' . $kind . ').');
+            }
+            BookingStore::assignCancelNo(array_map(static fn (array $position): int => (int) $position['mfb_id'], $entry['positions']), $number);
+            $numbers[] = $number;
+        }
+        return $numbers;
+    }
+
+    /**
+     * PDF einer Stornorechnung erzeugen und ablegen (Template adm_storno_*).
+     *
+     * @return string Fehlermeldung, leer bei Erfolg
+     */
+    public static function createCancellationPdf(string $number): string
+    {
+        try {
+            $cancellation = CancellationStore::find($number);
+            if ($cancellation === null) {
+                return 'Stornorechnung nicht gefunden';
+            }
+            $file = PdfBridge::createCancellation((string) $cancellation['mfc_invoice_no'], (string) $cancellation['mfc_kind'], $number);
+            CancellationStore::update($number, array('mfc_pdf_file' => $file));
+            return '';
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /**
      * Eine Rechnung in einer Transaktion anlegen.
      *
      * @param array{year:int, position_ids:array<int,int>, amount:float, error:string} $entry

@@ -23,7 +23,10 @@ final class InvoiceNumber
     public const PATTERN = '/^\d{4}-(B|AD)-\d{4,}$/';
 
     /** gueltiger Dateiname einer abgelegten Rechnung oder Mahnung */
-    public const FILE_PATTERN = '/^(rechnung|mahnung)_\d{4}-(B|AD)-\d{4,}(_storniert)?\.pdf$/';
+    public const FILE_PATTERN = '/^((rechnung|mahnung)_\d{4}-(B|AD)-\d{4,}(_storniert)?|storno_\d{4}-(BS|ADS)-\d{4,})\.pdf$/';
+
+    /** Stornorechnung: eigener Nummernkreis je Buchungskreis und Jahr der Rechnung, z. B. 2027-BS-0001 (ab 7.0.0) */
+    public const CANCEL_PATTERN = '/^\d{4}-(BS|ADS)-\d{4,}$/';
 
     private const PREFIX = array(
         CollectionScope::MEMBERSHIP => 'B',
@@ -81,5 +84,32 @@ final class InvoiceNumber
     public static function isValidFileName(string $fileName): bool
     {
         return preg_match(self::FILE_PATTERN, $fileName) === 1;
+    }
+
+    /**
+     * Nummer einer Stornorechnung, z. B. 2027-BS-0001 (Jahr = Jahr der stornierten Rechnung).
+     */
+    public static function formatCancellation(int $year, string $kind, int $seq): string
+    {
+        if ($year < 1000 || $year > 9999 || $seq < 1) {
+            throw new \InvalidArgumentException('Ungueltige Stornonummer');
+        }
+        return sprintf('%04d-%sS-%04d', $year, self::prefix($kind), $seq);
+    }
+
+    public static function isValidCancellation(string $number): bool
+    {
+        return preg_match(self::CANCEL_PATTERN, $number) === 1;
+    }
+
+    /**
+     * Dateiname der Stornorechnung (wie ihn das Template adm_storno_* ablegt).
+     */
+    public static function cancellationFileName(string $number): string
+    {
+        if (!self::isValidCancellation($number)) {
+            throw new \InvalidArgumentException('Ungueltige Stornonummer');
+        }
+        return 'storno_' . $number . '.pdf';
     }
 }

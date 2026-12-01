@@ -90,6 +90,9 @@
     <string name="PLG_MEMBERSHIPFEE_INVOICE_EXPORT_AMOUNT">Rechnungsbetrag</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF">PDF</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_SHOW">Rechnung anzeigen</string>
+    <string name="PLG_MEMBERSHIPFEE_CANCELLATION">Stornorechnung</string>
+    <string name="PLG_MEMBERSHIPFEE_CANCELLATION_PDF_SHOW">Stornorechnung anzeigen</string>
+    <string name="PLG_MEMBERSHIPFEE_CANCELLATION_CREATED">Stornorechnung #VAR1# erstellt; die Rechnung selbst bleibt unverändert.</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_CREATE">PDF fehlt – erzeugen und anzeigen</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_REGENERATE">PDF neu erzeugen (nur Administratoren, z. B. nach einem Layoutfehler)</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR">PDF zu Rechnung #VAR1# konnte nicht erzeugt werden: #VAR2#</string>

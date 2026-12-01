@@ -90,6 +90,9 @@
     <string name="PLG_MEMBERSHIPFEE_INVOICE_EXPORT_AMOUNT">Invoice amount</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF">PDF</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_SHOW">Show invoice</string>
+    <string name="PLG_MEMBERSHIPFEE_CANCELLATION">Cancellation invoice</string>
+    <string name="PLG_MEMBERSHIPFEE_CANCELLATION_PDF_SHOW">Show cancellation invoice</string>
+    <string name="PLG_MEMBERSHIPFEE_CANCELLATION_CREATED">Cancellation invoice #VAR1# created; the invoice itself remains unchanged.</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_CREATE">PDF missing – create and show</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_REGENERATE">Regenerate PDF (administrators only)</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR">PDF for invoice #VAR1# could not be created: #VAR2#</string>

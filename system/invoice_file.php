@@ -21,6 +21,7 @@
 use Admidio\Infrastructure\Exception;
 use Admidio\Infrastructure\Utils\SecurityUtils;
 use Plugins\MembershipFee\classes\Config\ConfigTable;
+use Plugins\MembershipFee\classes\Invoices\CancellationStore;
 use Plugins\MembershipFee\classes\Invoices\InvoiceNumber;
 use Plugins\MembershipFee\classes\Invoices\InvoiceService;
 use Plugins\MembershipFee\classes\Invoices\InvoiceStatus;
@@ -38,8 +39,37 @@ try {
     }
 
     $getNr = admFuncVariableIsValid($_GET, 'nr', 'string');
+    $getStorno = admFuncVariableIsValid($_GET, 'storno', 'string');
     $getMode = admFuncVariableIsValid($_GET, 'mode', 'string', array('defaultValue' => 'show', 'validValues' => array('show', 'regenerate')));
     $getDownload = admFuncVariableIsValid($_GET, 'download', 'bool');
+
+    // Stornorechnung (eigener Beleg, docs/konzept-stornorechnungen.md): storno=<Stornonummer>
+    if ($getStorno !== '') {
+        if (!InvoiceNumber::isValidCancellation($getStorno)) {
+            throw new Exception('SYS_INVALID_PAGE_VIEW');
+        }
+        $cancellation = CancellationStore::find($getStorno);
+        if ($cancellation === null) {
+            throw new Exception('SYS_INVALID_PAGE_VIEW');
+        }
+        $kind = (string) $cancellation['mfc_kind'];
+        $fileName = (string) ($cancellation['mfc_pdf_file'] ?? '');
+        if ($getMode === 'regenerate') {
+            if (!$gCurrentUser->isAdministrator()) {
+                throw new Exception('SYS_NO_RIGHTS');
+            }
+            SecurityUtils::validateCsrfToken((string) ($_GET['adm_csrf_token'] ?? ''));
+            $fileName = '';
+        }
+        if ($fileName === '' || PdfBridge::filePath($kind, $fileName) === '') {
+            $error = InvoiceService::createCancellationPdf($getStorno);
+            if ($error !== '') {
+                throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($getStorno, $error)));
+            }
+            $fileName = (string) (CancellationStore::find($getStorno)['mfc_pdf_file'] ?? '');
+        }
+        $getNr = (string) $cancellation['mfc_invoice_no'];
+    }
 
     if (!InvoiceNumber::isValid($getNr)) {
         throw new Exception('SYS_INVALID_PAGE_VIEW');
@@ -54,10 +84,14 @@ try {
     $pPreferences->read();
     $service = new InvoiceService($pPreferences->config, CollectionScope::fromKey($kind, (int) $gCurrentOrgId));
 
-    $cancelled = $invoice['status'] === InvoiceStatus::CANCELLED;
-    $fileName = (string) ($cancelled ? ($invoice['mfi_cancel_file'] ?? '') : ($invoice['mfi_pdf_file'] ?? ''));
+    // Rechnung mit Stornorechnung: die ausgestellte Rechnung bleibt der Beleg (keine Storno-Fassung mehr);
+    // die Storno-Fassung rechnung_<nr>_storniert.pdf gibt es nur noch fuer Rechnungen ohne Stornorechnung (vor 7.0.0)
+    $cancelled = $invoice['status'] === InvoiceStatus::CANCELLED && count(CancellationStore::byInvoice($getNr)) === 0;
+    if ($getStorno === '') {
+        $fileName = (string) ($cancelled ? ($invoice['mfi_cancel_file'] ?? '') : ($invoice['mfi_pdf_file'] ?? ''));
+    }
 
-    if ($getMode === 'regenerate') {
+    if ($getStorno === '' && $getMode === 'regenerate') {
         if (!$gCurrentUser->isAdministrator()) {
             throw new Exception('SYS_NO_RIGHTS');
         }
@@ -65,7 +99,7 @@ try {
         $fileName = '';
     }
 
-    if ($fileName === '' || PdfBridge::filePath($kind, $fileName) === '') {
+    if ($getStorno === '' && ($fileName === '' || PdfBridge::filePath($kind, $fileName) === '')) {
         $error = $service->createPdf($getNr);
         if ($error !== '') {
             throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($getNr, $error)));

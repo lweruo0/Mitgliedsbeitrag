@@ -41,6 +41,9 @@ class BookingService
     /** Buchungskreis, auf den sich die Ablaeufe beziehen */
     private CollectionScope $scope;
 
+    /** @var list<string> Stornorechnungen des letzten cancel()/waive() (PDF erzeugt der Aufrufer nach dem Speichern) */
+    private array $lastCancellations = array();
+
     /**
      * @param array<string, mixed> $config $pPreferences->config
      * @param CollectionScope|null $scope Buchungskreis; null = Mitgliedsbeitrag
@@ -695,6 +698,32 @@ class BookingService
     // ------------------------------------------------------------------
 
     /**
+     * Nummern der Stornorechnungen, die das letzte cancel()/waive() angelegt hat. Die PDFs erzeugt der Aufrufer
+     * nach dem Speichern mit InvoiceService::createCancellationPdf().
+     *
+     * @return list<string>
+     */
+    public function lastCancellations(): array
+    {
+        return $this->lastCancellations;
+    }
+
+    /**
+     * Stornorechnungen fuer endgueltig stornierte Positionen von Rechnungen anlegen (docs/konzept-stornorechnungen.md).
+     *
+     * @param array<int, array<string, mixed>> $cancelled
+     * @param array<int, int>                  $recollected erneut eingezogene Positionen (keine Stornorechnung)
+     */
+    private function createCancellations(array $cancelled, string $date, string $reason, array $recollected = array()): void
+    {
+        $plan = \Plugins\MembershipFee\classes\Invoices\CancellationPlanner::plan($cancelled, $recollected);
+        if (count($plan) > 0) {
+            $this->lastCancellations = array_merge($this->lastCancellations,
+                \Plugins\MembershipFee\classes\Invoices\InvoiceService::createCancellations($plan, $date, $reason));
+        }
+    }
+
+    /**
      * Alle stornierbaren Positionen derselben Lastschrift wie die angegebene Position (gleicher Einzug und
      * gleiche Referenz, exportiert oder eingezogen), die Position selbst zuerst. Ohne Einzug nur die Position.
      *
@@ -731,6 +760,7 @@ class BookingService
     {
         global $gCurrentOrgId;
 
+        $this->lastCancellations = array();
         $position = BookingStore::find($bookingId);
         if ($position === null || $position['mfb_status'] === BookingStore::STATUS_CANCELLED) {
             return '';
@@ -777,11 +807,13 @@ class BookingService
         // die Neuberechnung sie als offene Rollenposition erkennt und nicht doppelt anlegt). Eine Position,
         // deren Rolle gerade entzogen wurde, wird nicht erneut angelegt.
         $recollected = 0;
+        $recollectedIds = array();
         if ($recollect) {
             foreach ($toCancel as $item) {
                 if ($revoke && $item['mfb_id'] === $position['mfb_id']) {
                     continue;
                 }
+                $recollectedIds[] = (int) $item['mfb_id'];
                 BookingStore::insert(array(
                     'mfb_usr_id' => $usrId,
                     'mfb_year' => (int) $item['mfb_year'],
@@ -799,6 +831,9 @@ class BookingService
                 $recollected++;
             }
         }
+
+        // Stornorechnung je Rechnung fuer die endgueltig stornierten Positionen (nicht fuer erneut eingezogene)
+        $this->createCancellations($toCancel, $date, $reason, $recollectedIds);
 
         $templates = $this->getTemplates();
         if ($templateIndex !== null && isset($templates[$templateIndex])) {
@@ -841,6 +876,7 @@ class BookingService
     {
         global $gL10n, $gCurrentOrgId;
 
+        $this->lastCancellations = array();
         $position = BookingStore::find($bookingId);
         if ($position === null || $position['mfb_status'] !== BookingStore::STATUS_OPEN) {
             return '';
@@ -853,6 +889,8 @@ class BookingService
         if (str_starts_with((string) ($position['mfb_import_ref'] ?? ''), self::WAIVE_REF_PREFIX)) {
             BookingStore::update($bookingId, array('mfb_status' => BookingStore::STATUS_CANCELLED, 'mfb_storno_date' => $date,
                 'mfb_storno_reason' => 'Korrektur', 'mfb_comment' => trim((string) $position['mfb_comment'] . "\n" . 'Nachlass zurückgenommen (' . $note . ')')));
+            // die Rechnung zeigte den Nachlass: die Ruecknahme ist eine Stornorechnung ueber den (negativen) Nachlass
+            $this->createCancellations(array($position), $date, 'Nachlass zurückgenommen');
             return $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_UNDONE', array((string) $position['mfb_rol_name']));
         }
 
@@ -891,6 +929,8 @@ class BookingService
                 'mfb_storno_reason' => mb_substr(self::WAIVE_REASON_PREFIX . $reason, 0, 20),
                 'mfb_comment' => trim((string) $position['mfb_comment'] . "\n" . 'Erlassen (' . $note . ')')
             ));
+            // ganz erlassen: Stornorechnung ueber die Position und ihre bisherigen Nachlaesse (= offener Betrag)
+            $this->createCancellations(array_merge(array($position), $discounts), $date, 'Erlassen (' . $reason . ')');
             $message = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_DONE', array($label));
         }
         return $message;

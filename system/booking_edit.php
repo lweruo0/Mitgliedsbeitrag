@@ -202,8 +202,10 @@ try {
                         throw new Exception($invalid->getMessage());
                     }
                     $gDb->endTransaction();
-                    // Rechnung mit dem neuen Betrag (Nummer bleibt)
-                    if ($invoiceNo !== '' && \Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
+                    // ganz erlassen oder Nachlass zurueckgenommen: Stornorechnung, die Rechnung bleibt unveraendert
+                    $message .= mf_cancellation_pdfs($bookingService->lastCancellations());
+                    // reduziert: Rechnung mit dem neuen Betrag (Nummer bleibt)
+                    if ($invoiceNo !== '' && count($bookingService->lastCancellations()) === 0 && \Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
                         $invoiceScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::forSource((string) $position['mfb_source'], (int) $gCurrentOrgId);
                         $pdfError = (new \Plugins\MembershipFee\classes\Invoices\InvoiceService($pPreferences->config, $invoiceScope))->createPdf($invoiceNo);
                         $message .= $pdfError === '' ? ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_PDF', array($invoiceNo)) : ' ' . $pdfError;
@@ -250,7 +252,12 @@ try {
                 $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
                 $invoice = $invoiceNo !== '' ? \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find($invoiceNo) : null;
                 $gDb->endTransaction();
-                if ($invoice !== null && $invoice['status'] !== \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::CANCELLED
+                // endgueltig stornierte Positionen: Stornorechnung als eigener Beleg (docs/konzept-stornorechnungen.md)
+                $message .= mf_cancellation_pdfs($bookingService->lastCancellations());
+                // die Rechnung selbst nur neu erzeugen, wenn sie neue Positionen bekommen hat (erneuter Einzug, Gebuehr);
+                // ein reines Storno aendert den ausgestellten Beleg nicht
+                $invoiceGrew = isset($_POST['storno_recollect']) || $template !== null;
+                if ($invoice !== null && $invoiceGrew && $invoice['status'] !== \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::CANCELLED
                     && \Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
                     $invoiceScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::forSource((string) $position['mfb_source'], (int) $gCurrentOrgId);
                     $pdfError = (new \Plugins\MembershipFee\classes\Invoices\InvoiceService($pPreferences->config, $invoiceScope))->createPdf($invoiceNo);

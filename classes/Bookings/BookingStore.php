@@ -46,7 +46,7 @@ class BookingStore
         'mfb_usr_id', 'mfb_year', 'mfb_source', 'mfb_rol_id', 'mfb_rol_name', 'mfb_amount', 'mfb_text',
         'mfb_status', 'mfb_method', 'mfb_run_id', 'mfb_due_date', 'mfb_booking_date', 'mfb_reference',
         'mfb_mandate_id', 'mfb_sequence_type', 'mfb_orig_mandate_id', 'mfb_orig_iban', 'mfb_orig_debtor_agent',
-        'mfb_storno_date', 'mfb_storno_reason', 'mfb_role_revoked', 'mfb_comment', 'mfb_import_ref', 'mfb_invoice_no'
+        'mfb_storno_date', 'mfb_storno_reason', 'mfb_role_revoked', 'mfb_comment', 'mfb_import_ref', 'mfb_invoice_no', 'mfb_cancel_no'
     );
 
     private const RUN_COLUMNS = array(
@@ -263,6 +263,11 @@ class BookingStore
             $gDb->queryPrepared('CREATE INDEX ' . self::bookingsTable() . '_idx_invoice ON ' . self::bookingsTable() . ' (mfb_org_id, mfb_invoice_no)', array(), false);
         }
 
+        // Version 7.0.0: Nummer der Stornorechnung an stornierten Positionen (docs/konzept-stornorechnungen.md)
+        if ($gDb->queryPrepared('SELECT mfb_cancel_no FROM ' . self::bookingsTable() . ' WHERE 1 = 0', array(), false) === false) {
+            $gDb->queryPrepared('ALTER TABLE ' . self::bookingsTable() . ' ADD mfb_cancel_no varchar(20)');
+        }
+
         // Version 6.4.0: Buchungskreis des Einzugs (mf = Mitgliedsbeitrag, ad = Arbeitsdienst) nachruesten
         if ($gDb->queryPrepared('SELECT mfr_kind FROM ' . self::runsTable() . ' WHERE 1 = 0', array(), false) === false) {
             $gDb->queryPrepared('ALTER TABLE ' . self::runsTable() . ' ADD mfr_kind varchar(10) NOT NULL DEFAULT \'mf\'');
@@ -274,6 +279,10 @@ class BookingStore
         }
 
         self::$tablesChecked = true;
+
+        // Stornorechnungen (7.0.0) gleich mit anlegen: CREATE TABLE beendet in MySQL eine laufende Transaktion,
+        // deshalb nicht erst beim ersten Storno (das in einer Transaktion laeuft)
+        \Plugins\MembershipFee\classes\Invoices\CancellationStore::ensureTable();
     }
 
     /**
@@ -433,6 +442,27 @@ class BookingStore
     public static function getByInvoice(string $invoiceNo): array
     {
         return $invoiceNo === '' ? array() : self::search(array('invoice_no' => $invoiceNo));
+    }
+
+    /**
+     * Nummer der Stornorechnung an stornierte Positionen schreiben, die noch keine haben.
+     * @param array<int, int> $bookingIds
+     * @return int Anzahl geaenderter Positionen
+     */
+    public static function assignCancelNo(array $bookingIds, string $cancelNo): int
+    {
+        global $gDb, $gCurrentOrgId;
+        self::ensureTables();
+
+        if (count($bookingIds) === 0) {
+            return 0;
+        }
+        $ids = array_values(array_map('intval', $bookingIds));
+        return (int) $gDb->queryPrepared('UPDATE ' . self::bookingsTable() . '
+               SET mfb_cancel_no = ?, mfb_usr_id_change = ?, mfb_timestamp_change = ?
+             WHERE mfb_org_id = ? AND mfb_status = ? AND mfb_cancel_no IS NULL
+               AND mfb_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+            array_merge(array($cancelNo, self::currentUserId(), DATETIME_NOW, (int) $gCurrentOrgId, self::STATUS_CANCELLED), $ids))->rowCount();
     }
 
     /**
@@ -954,7 +984,7 @@ class BookingStore
      */
     private static function prepareValue(string $column, $value)
     {
-        if ($value === '' && in_array($column, array('mfb_rol_id', 'mfb_run_id', 'mfb_due_date', 'mfb_booking_date', 'mfb_storno_date', 'mfr_paid_date', 'mfb_method', 'mfb_reference', 'mfb_invoice_no'), true)) {
+        if ($value === '' && in_array($column, array('mfb_rol_id', 'mfb_run_id', 'mfb_due_date', 'mfb_booking_date', 'mfb_storno_date', 'mfr_paid_date', 'mfb_method', 'mfb_reference', 'mfb_invoice_no', 'mfb_cancel_no'), true)) {
             return null;
         }
         if ($column === 'mfb_amount' || $column === 'mfr_amount') {

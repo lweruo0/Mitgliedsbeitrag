@@ -7,6 +7,8 @@ parameters:
         - classes/Bookings/YearChoice.php
         - classes/Bookings/MemberAccount.php
         - classes/Checks/OldOpenPositionsCheck.php
+        - classes/Invoices/CancellationPlanner.php
+        - classes/Invoices/InvoiceNumber.php
         - classes/Work
     bootstrapFiles:
         - tests/bootstrap.php
