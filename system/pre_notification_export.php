@@ -150,10 +150,10 @@ foreach ($_SESSION['pMembershipFee']['checkedArray'] as $UserId => $dummy)
     $columnValues[] = $user->getValue('IBAN');
     $columnValues[] = $user->getValue('MANDATEDATE'.$gCurrentOrgId);
     $columnValues[] = $user->getValue('MANDATEID'.$gCurrentOrgId);
-    $columnValues[] = $user->getValue($mfScope->field(CollectionScope::FIELD_DUEDATE));
-    // ab 6.15.0 Beitrag und Text aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md); Faelligkeit noch aus dem Profil
-    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_FEE);
-    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_TEXT);
+    // ab 7.0.0 Einzugsdatum, Beitrag und Text der Lastschrift aus Rechnungen und Buchungshistorie (docs/konzept-ohne-profilfelder.md)
+    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_DUEDATE, true);
+    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_FEE, false, true);
+    $columnValues[] = mf_work_value($mfScope, (int) $UserId, CollectionScope::FIELD_TEXT, false, true);
     
     if ($exportMode === 'csv')
     {

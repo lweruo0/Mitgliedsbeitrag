@@ -54,50 +54,6 @@ try {
     $pPreferences = new ConfigTable();
     $pPreferences->read();
 
-    $duedates = array();
-    $directdebittype = false;
-
-    // alle Mitglieder einlesen
-    $members = list_members(array(
-        'DUEDATE' . $gCurrentOrgId,
-        'SEQUENCETYPE' . $gCurrentOrgId,
-        'CONTRIBUTORY_TEXT' . $gCurrentOrgId,
-        'PAID' . $gCurrentOrgId,
-        'FEE' . $gCurrentOrgId,
-        'MANDATEID' . $gCurrentOrgId,
-        'MANDATEDATE' . $gCurrentOrgId,
-        'IBAN',
-        'BIC'
-    ), 0);
-
-    // jetzt wird gezaehlt
-    foreach ($members as $member => $memberdata) {
-        // alle Faelligkeitsdaten einlesen
-        if (! empty($memberdata['DUEDATE' . $gCurrentOrgId]) && ! empty($memberdata['FEE' . $gCurrentOrgId]) && empty($memberdata['PAID' . $gCurrentOrgId]) && 
-        // && !empty($memberdata['CONTRIBUTORY_TEXT'.$gCurrentOrgId])
-        ! empty($memberdata['IBAN'])) {
-            $directdebittype = true;
-
-            if (! isset($duedates[$memberdata['DUEDATE' . $gCurrentOrgId]])) {
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]] = array();
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['FNAL'] = 0;
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['RCUR'] = 0;
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['OOFF'] = 0;
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['FRST'] = 0;
-            }
-
-            if ($memberdata['SEQUENCETYPE' . $gCurrentOrgId] == 'FNAL') {
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['FNAL'] ++;
-            } elseif ($memberdata['SEQUENCETYPE' . $gCurrentOrgId] == 'RCUR') {
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['RCUR'] ++;
-            } elseif ($memberdata['SEQUENCETYPE' . $gCurrentOrgId] == 'OOFF') {
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['OOFF'] ++;
-            } else {
-                $duedates[$memberdata['DUEDATE' . $gCurrentOrgId]]['FRST'] ++;
-            }
-        }
-    }
-    unset($members);
 
     $rols = beitragsrollen_einlesen();
     $sortArray = array();
@@ -434,8 +390,6 @@ try {
 
         // PANEL: RECALCULATION
 
-        unset($_SESSION['pMembershipFee']['recalculation_user']);
-
         // die Rollenauswahl steht im Filter der Seite selbst (siehe mf_role_filter_add())
         $formRecalculation = new HtmlForm('recalculation_form', '', $page);
         $formRecalculation->addButton('btn_recalculation', $gL10n->get('PLG_MEMBERSHIPFEE_RECALCULATION'), array(
@@ -475,16 +429,13 @@ try {
         // PANEL: PRE_NOTIFICATION (Vorabinformation)
 
         $formPreNotification = new HtmlForm('pre_notification_form', '', $page);
-        if (! $directdebittype) {
-            $formPreNotification->addCustomContent('', '<div class="alert alert-warning alert-small" role="alert"><i class="bi bi-exclamation-triangle"></i>' . $gL10n->get('PLG_MEMBERSHIPFEE_NO_DUEDATES_EXIST') . '</div>');
-        } else {
-            $formPreNotification->addButton('btn_pre_notification', $gL10n->get('PLG_MEMBERSHIPFEE_MENU_DISPATCH'), array(
-                'icon' => 'bi-envelope',
-                'link' => 'pre_notification.php',
-                'class' => 'btn-primary offset-sm-3'
-            ));
-            $formPreNotification->addCustomContent('', $gL10n->get('PLG_MEMBERSHIPFEE_PRE_NOTIFICATION_DESC'));
-        }
+        // die Seite zeigt Lastschriften (Vorabinformation) und Ueberweiser (Rechnungs-E-Mail) des gewaehlten Jahres
+        $formPreNotification->addButton('btn_pre_notification', $gL10n->get('PLG_MEMBERSHIPFEE_MENU_DISPATCH'), array(
+            'icon' => 'bi-envelope',
+            'link' => 'pre_notification.php',
+            'class' => 'btn-primary offset-sm-3'
+        ));
+        $formPreNotification->addCustomContent('', $gL10n->get('PLG_MEMBERSHIPFEE_PRE_NOTIFICATION_DESC'));
         $page->addHtml(getMenuePanel('fees', 'prenotification', 'accordion_fees', (++$workflowStep) . '. ' . $gL10n->get('PLG_MEMBERSHIPFEE_MENU_DISPATCH'), 'bi bi-envelope-paper', $formPreNotification->show()));
 
         // PANEL: SEPA (SEPA-Datei erzeugen)
@@ -1538,17 +1489,18 @@ try {
 
             $page->addHtml(getMenuePanel('preferences', 'access_preferences', 'accordion_preferences', $gL10n->get('PLG_MEMBERSHIPFEE_ACCESS_PREFERENCES'), 'bi bi-key-fill', $formAccessPreferences->show()));
 
-            // PANEL: DELETE
+            // PANEL: MIGRATION (Umstellung auf 7.0: fruehere Profilfelder loeschen; ersetzt „Löschen am Jahresende“)
 
-            $formDelete = new HtmlForm('delete_form', '', $page);
-            $formDelete->addButton('btn_delete', $gL10n->get('PLG_MEMBERSHIPFEE_DELETE'), array(
-                'icon' => 'bi-trash',
-                'link' => 'delete.php',
-                'class' => 'btn-primary offset-sm-3'
-            ));
-            $formDelete->addCustomContent('', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTION_DELETE_DESC'));
-
-            $page->addHtml(getMenuePanel('preferences', 'delete', 'accordion_preferences', $gL10n->get('PLG_MEMBERSHIPFEE_RESET'), 'bi bi-trash', $formDelete->show()));
+            if (count(mf_legacy_work_fields()) > 0) {
+                $formMigration = new HtmlForm('migration_form', '', $page);
+                $formMigration->addButton('btn_migration', $gL10n->get('PLG_MEMBERSHIPFEE_MIGRATION_7'), array(
+                    'icon' => 'bi-arrow-up-circle',
+                    'link' => 'migration.php',
+                    'class' => 'btn-primary offset-sm-3'
+                ));
+                $formMigration->addCustomContent('', $gL10n->get('PLG_MEMBERSHIPFEE_MIGRATION_7_DESC'));
+                $page->addHtml(getMenuePanel('preferences', 'migration', 'accordion_preferences', $gL10n->get('PLG_MEMBERSHIPFEE_MIGRATION_7'), 'bi bi-arrow-up-circle', $formMigration->show()));
+            }
 
             // PANEL: DEINSTALLATION
 

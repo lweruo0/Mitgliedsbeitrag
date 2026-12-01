@@ -83,14 +83,6 @@ class BookingService
         return array_values($this->scope->filterPositions(BookingStore::getByUser($usrId, $status)));
     }
 
-    /**
-     * Interner Name eines Arbeitsfelds dieses Buchungskreises (siehe CollectionScope::FIELD_*).
-     */
-    private function field(string $name): string
-    {
-        return $this->scope->field($name);
-    }
-
     // ------------------------------------------------------------------
     // Konfiguration
     // ------------------------------------------------------------------
@@ -283,57 +275,10 @@ class BookingService
                     break;
             }
         }
-        $this->syncWorkFields($usrId);
     }
 
     /**
-     * Ueberschreibt Beitrag und Beitragstext im Profil mit der Summe der offenen Positionen.
-     * Bei laufendem Einzug (exportierte Positionen) bleibt das Profil unveraendert.
-     */
-    public function syncWorkFields(int $usrId): void
-    {
-        global $gDb, $gProfileFields;
-
-        $positions = $this->scopedPositions($usrId);
-        $open = array();
-        foreach ($positions as $position) {
-            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED) {
-                return;
-            }
-            if ($position['mfb_status'] === BookingStore::STATUS_OPEN) {
-                $open[] = $position;
-            }
-        }
-
-        $user = new User($gDb, $gProfileFields, $usrId);
-
-        if (count($open) > 0) {
-            $fields = ContributionPlanner::buildWorkFields($open, $this->getPrefix(), (string) ($this->config['Beitrag']['beitrag_role_separator'] ?? ''), $this->nameSuffix($user));
-            $user->setValue($this->field(CollectionScope::FIELD_FEE), $fields['fee']);
-            $user->setValue($this->field(CollectionScope::FIELD_TEXT), $fields['text']);
-            if ((string) $user->getValue($this->field(CollectionScope::FIELD_PAID)) !== '') {
-                // neue offene Positionen nach einer Zahlung: Bezahlt-Datum leeren, damit wieder ein Faelligkeitsdatum gesetzt werden kann
-                $user->setValue($this->field(CollectionScope::FIELD_PAID), '');
-            }
-        } elseif ((string) $user->getValue($this->field(CollectionScope::FIELD_PAID)) === '') {
-            // nichts mehr offen und nichts bezahlt: Arbeitsfelder leeren
-            $user->setValue($this->field(CollectionScope::FIELD_FEE), '');
-            $user->setValue($this->field(CollectionScope::FIELD_TEXT), '');
-            $user->setValue($this->field(CollectionScope::FIELD_DUEDATE), '');
-        }
-        $user->save();
-    }
-
-    /**
-     * Beitragstext mit dem Namen des Mitglieds, wenn ein abweichender Kontoinhaber eingetragen ist (wie bisher).
-     */
-    private function nameSuffix(User $user): string
-    {
-        return $this->nameSuffixFor((string) $user->getValue('DEBTOR'), (string) $user->getValue('FIRST_NAME'), (string) $user->getValue('LAST_NAME'));
-    }
-
-    /**
-     * Beitragstext aus Positionen, wie ihn syncWorkFields() ins Profil schreibt (fuer die berechneten Werte ab 6.15.0).
+     * Beitragstext (SEPA-Verwendungszweck) aus Positionen: Praefix, Positionstexte, ggf. Name bei abweichendem Kontoinhaber.
      *
      * @param array<int, array<string, mixed>> $positions
      */
@@ -433,43 +378,22 @@ class BookingService
 
         foreach ($debtors as $usrId => $data) {
             $usrId = (int) $usrId;
-            $positions = $this->scopedPositions($usrId);
+            // ab 7.0.0 genau die Positionen der Lastschrift (mf_sepa_debits(): offene Positionen der Lastschrift-Rechnungen
+            // des gewaehlten Jahres zu diesem Einzugsdatum); kein Ausgleich gegen ein Profilfeld mehr
+            $wanted = array_flip(array_map('intval', (array) ($data['position_ids'] ?? array())));
             $open = array();
-            $alreadyExported = false;
-            foreach ($positions as $position) {
-                if ($position['mfb_status'] === BookingStore::STATUS_OPEN) {
+            foreach ($this->scopedPositions($usrId) as $position) {
+                if (isset($wanted[(int) $position['mfb_id']]) && $position['mfb_status'] === BookingStore::STATUS_OPEN) {
                     $open[] = $position;
-                } elseif ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && (string) $position['mfb_due_date'] === (string) $data['duedate']) {
-                    $alreadyExported = true;
-                    if ($position['mfb_run_id'] !== null) {
-                        $existingRunIds[$position['mfb_run_id']] = true;
-                    }
+                } elseif ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && (string) $position['mfb_due_date'] === (string) $data['duedate']
+                    && $position['mfb_run_id'] !== null) {
+                    $existingRunIds[$position['mfb_run_id']] = true;
                 }
             }
-            if (count($open) === 0 && $alreadyExported) {
-                continue;   // erneuter Export derselben Lastschrift
-            }
-
-            // Abweichung zwischen Profilfeld Beitrag und offenen Positionen ausgleichen,
-            // damit die Historie genau den eingezogenen Betrag zeigt
-            $sum = 0.0;
-            foreach ($open as $position) {
-                $sum += (float) $position['mfb_amount'];
-            }
-            $fee = round((float) $data['betrag'], 2);
-            $difference = round($fee - $sum, 2);
-            if (abs($difference) >= 0.005) {
-                $label = (count($open) === 0) ? self::LABEL_PROFILE_FEE : self::LABEL_PROFILE_CORRECTION;
-                $newId = BookingStore::insert(array(
-                    'mfb_usr_id' => $usrId,
-                    'mfb_year' => $this->positionYear($open),
-                    'mfb_source' => $this->scope->manualSource(),
-                    'mfb_rol_name' => $label,
-                    'mfb_amount' => $difference,
-                    'mfb_text' => (string) $data['text'],
-                    'mfb_status' => BookingStore::STATUS_OPEN
-                ));
-                $open[] = BookingStore::find($newId);
+            if (count($open) !== count($wanted)) {
+                // Positionen haben sich seit der Auswahl geaendert (gleichzeitig exportiert, storniert, ...): abbrechen,
+                // damit Datei und Buchungshistorie nicht auseinanderlaufen
+                throw new \RuntimeException('Die Positionen von Mitglied ' . $usrId . ' haben sich während des Exports geändert. Bitte die SEPA-Datei neu erzeugen.');
             }
 
             foreach ($open as $position) {
@@ -518,23 +442,6 @@ class BookingService
         BookingStore::purgeFilesBefore((int) substr(DATE_NOW, 0, 4) - 1);
     }
 
-    /**
-     * Beitrags- bzw. Leistungsjahr fuer eine Ausgleichsposition: das spaeteste Jahr der offenen Positionen des
-     * Mitglieds, ohne offene Positionen das gewaehlte Jahr des Buchungskreises.
-     *
-     * @param array<int, array<string, mixed>|null> $open
-     */
-    private function positionYear(array $open): int
-    {
-        $years = array();
-        foreach ($open as $position) {
-            if (is_array($position) && (int) ($position['mfb_year'] ?? 0) > 0) {
-                $years[] = (int) $position['mfb_year'];
-            }
-        }
-        return count($years) > 0 ? max($years) : mf_selected_year($this->scope);
-    }
-
     // ------------------------------------------------------------------
     // Geteilte Download-Links
     // ------------------------------------------------------------------
@@ -579,9 +486,11 @@ class BookingService
     // ------------------------------------------------------------------
 
     /**
-     * Markiert ein Mitglied als bezahlt (Profilfelder wie bisher) und setzt seine Positionen auf "eingezogen".
+     * Markiert ein Mitglied als bezahlt: setzt seine exportierten bzw. offenen Positionen auf "eingezogen".
+     * Ab 7.0.0 ohne Profilfelder; Bezahlt, Faelligkeit und Sequenztyp ergeben sich aus den Positionen.
      *
-     * @param int|null $runId nur Positionen dieses Einzugs (Einzugsuebersicht); null = alle exportierten bzw. offenen
+     * @param int|null $runId nur Positionen dieses Einzugs (Einzugsuebersicht); null = exportierte bzw. offene Positionen
+     *                        des gewaehlten Jahres (Beitragszahlungen)
      * @return bool true, wenn das Mitglied markiert wurde
      */
     public function markPaid(User $user, string $date, ?int $runId = null): bool
@@ -589,16 +498,22 @@ class BookingService
         global $gCurrentOrgId;
         $orgId = (int) $gCurrentOrgId;
         $usrId = (int) $user->getValue('usr_id');
+        $year = mf_selected_year($this->scope);
 
-        // ab 6.15.0 entscheidet nicht mehr das Profilfeld Bezahlt, sondern ob noch exportierte oder offene Positionen da sind
         $positions = $this->scopedPositions($usrId);
         $exported = array();
         $open = array();
         foreach ($positions as $position) {
-            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && ($runId === null || $position['mfb_run_id'] === $runId)) {
-                $exported[] = $position;
-            } elseif ($position['mfb_status'] === BookingStore::STATUS_OPEN) {
-                $open[] = $position;
+            if ($runId !== null) {
+                if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && $position['mfb_run_id'] === $runId) {
+                    $exported[] = $position;
+                }
+            } elseif ((int) $position['mfb_year'] === $year) {
+                if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED) {
+                    $exported[] = $position;
+                } elseif ($position['mfb_status'] === BookingStore::STATUS_OPEN) {
+                    $open[] = $position;
+                }
             }
         }
 
@@ -610,43 +525,31 @@ class BookingService
                 ));
             }
             $this->updateRunStatus(array_unique(array_filter(array_column($exported, 'mfb_run_id'))), $date);
-        } elseif ($runId === null) {
-            // Zahlung ohne SEPA-Datei (Ueberweisung): offene Positionen mit Einzug MAN. Ab 6.15.0 ohne Ausgleich gegen
-            // das Profilfeld Beitrag – angezeigt und eingezogen wird der Betrag der Positionen; Abweichungen zeigt
-            // der Abgleich unter 1.0 Pruefungen (docs/konzept-ohne-profilfelder.md)
-            if (count($open) === 0) {
-                return false;
+
+            // nach dem ersten Einzug mit einem geaenderten Mandat gilt die Mandatsaenderung (ORIG_*) als erledigt;
+            // sie gehoert zum Mandat und damit zu allen Buchungskreisen
+            $changed = false;
+            foreach (array('ORIG_MANDATEID' . $orgId, 'ORIG_IBAN', 'ORIG_DEBTOR_AGENT') as $field) {
+                if (strlen((string) $user->getValue($field)) !== 0) {
+                    $user->setValue($field, '');
+                    $changed = true;
+                }
             }
-            foreach ($open as $position) {
-                BookingStore::update((int) $position['mfb_id'], array(
-                    'mfb_status' => BookingStore::STATUS_COLLECTED,
-                    'mfb_method' => BookingStore::METHOD_MANUAL,
-                    'mfb_booking_date' => $date
-                ));
+            if ($changed) {
+                $user->save();
             }
-        } else {
+            return true;
+        }
+        if ($runId !== null || count($open) === 0) {
             return false;
         }
-
-        // Profilfelder wie bisher (payments.php)
-        $user->setValue($this->field(CollectionScope::FIELD_PAID), $date);
-        // nach der Erstlastschrift (FRST, frueher als leerer Wert gespeichert) folgen Folgelastschriften
-        $currentSequenceType = (string) $user->getValue($this->field(CollectionScope::FIELD_SEQUENCETYPE));
-        if (($currentSequenceType === '' || $currentSequenceType === 'FRST') && strlen((string) $user->getValue($this->field(CollectionScope::FIELD_DUEDATE))) !== 0) {
-            $user->setValue($this->field(CollectionScope::FIELD_SEQUENCETYPE), 'RCUR');
-        }
-        // Mandatsaenderung (ORIG_*) gilt fuer das Mandat und damit fuer alle Buchungskreise
-        foreach (array('ORIG_MANDATEID' . $orgId, 'ORIG_IBAN', 'ORIG_DEBTOR_AGENT', $this->field(CollectionScope::FIELD_DUEDATE)) as $field) {
-            if (strlen((string) $user->getValue($field)) !== 0) {
-                $user->setValue($field, '');
-            }
-        }
-        $user->save();
-
-        // waehrend des Einzugs neu hinzugekommene offene Positionen (z. B. manuelle Position):
-        // Profilfeld Beitrag jetzt auf diese setzen
-        if (count($exported) > 0 && count($open) > 0) {
-            $this->syncWorkFields($usrId);
+        // Zahlung ohne SEPA-Datei (Ueberweisung): offene Positionen des Jahres mit Einzug MAN
+        foreach ($open as $position) {
+            BookingStore::update((int) $position['mfb_id'], array(
+                'mfb_status' => BookingStore::STATUS_COLLECTED,
+                'mfb_method' => BookingStore::METHOD_MANUAL,
+                'mfb_booking_date' => $date
+            ));
         }
         return true;
     }
@@ -710,7 +613,6 @@ class BookingService
      */
     public function discardRun(int $runId): void
     {
-        $affected = array();
         foreach (BookingStore::getByRun($runId) as $usrId => $positions) {
             foreach ($positions as $position) {
                 if ($position['mfb_status'] !== BookingStore::STATUS_EXPORTED) {
@@ -728,19 +630,16 @@ class BookingService
                     'mfb_orig_iban' => '',
                     'mfb_orig_debtor_agent' => ''
                 ));
-                $affected[$usrId] = true;
             }
         }
         BookingStore::updateRun($runId, array('mfr_status' => BookingStore::RUN_DISCARDED));
         BookingStore::deleteRunFile($runId);
-        foreach (array_keys($affected) as $usrId) {
-            $this->syncWorkFields((int) $usrId);
-        }
     }
 
     /**
-     * "Datum loeschen" in den Beitragszahlungen: eingezogene Positionen des Mitglieds mit diesem
-     * Bezahlt-Datum zuruecksetzen und die Profilfelder wiederherstellen.
+     * "Datum loeschen" in den Beitragszahlungen: eingezogene Positionen des Mitglieds mit dem Bezahlt-Datum des
+     * gewaehlten Jahres zuruecksetzen (aus einer SEPA-Datei wieder auf "exportiert", sonst "offen"). Ab 7.0.0 ohne
+     * Profilfelder; nur die Mandatsaenderung (ORIG_*) des zurueckgesetzten Einzugs kommt zurueck ins Profil.
      *
      * @return array<int, string> Hinweise zu Positionen, die nicht zurueckgesetzt werden konnten
      */
@@ -749,17 +648,18 @@ class BookingService
         global $gCurrentOrgId;
         $orgId = (int) $gCurrentOrgId;
         $usrId = (int) $user->getValue('usr_id');
-        // ab 6.15.0: Bezahlt-Datum aus der Buchungshistorie (letzter Einzug im gewaehlten Jahr), sonst wie bisher aus dem Profil
+        $year = mf_selected_year($this->scope);
         $paidDate = mf_work_value($this->scope, $usrId, CollectionScope::FIELD_PAID);
-        if ($paidDate === '') {
-            $paidDate = (string) $user->getValue($this->field(CollectionScope::FIELD_PAID), 'Y-m-d');
-        }
         $messages = array();
+        if ($paidDate === '') {
+            return $messages;
+        }
 
         $positions = $this->scopedPositions($usrId);
         $restore = null;
         foreach ($positions as $position) {
-            if ($position['mfb_status'] !== BookingStore::STATUS_COLLECTED || (string) $position['mfb_booking_date'] !== $paidDate) {
+            if ($position['mfb_status'] !== BookingStore::STATUS_COLLECTED || (int) $position['mfb_year'] !== $year
+                || substr((string) $position['mfb_booking_date'], 0, 10) !== $paidDate) {
                 continue;
             }
             // nicht zuruecksetzen, wenn fuer dieselbe Rolle danach schon neu exportiert/eingezogen wurde
@@ -779,16 +679,12 @@ class BookingService
             }
         }
 
-        $user->setValue($this->field(CollectionScope::FIELD_PAID), '');
-        if ($restore !== null) {
-            $user->setValue($this->field(CollectionScope::FIELD_DUEDATE), (string) $restore['mfb_due_date']);
-            $sequenceType = (string) $restore['mfb_sequence_type'];
-            $user->setValue($this->field(CollectionScope::FIELD_SEQUENCETYPE), $sequenceType);
+        if ($restore !== null && (string) $restore['mfb_orig_debtor_agent'] . (string) $restore['mfb_orig_mandate_id'] . (string) $restore['mfb_orig_iban'] !== '') {
             $user->setValue('ORIG_MANDATEID' . $orgId, (string) $restore['mfb_orig_mandate_id']);
             $user->setValue('ORIG_IBAN', (string) $restore['mfb_orig_iban']);
             $user->setValue('ORIG_DEBTOR_AGENT', (string) $restore['mfb_orig_debtor_agent']);
+            $user->save();
         }
-        $user->save();
         return $messages;
     }
 
@@ -831,7 +727,7 @@ class BookingService
      */
     public function cancel(int $bookingId, string $date, string $reason, string $comment, bool $revokeRole, ?int $templateIndex, bool $wholeDebit = false, bool $recollect = false, string $newDueDate = '', ?array $positionIds = null): string
     {
-        global $gDb, $gProfileFields, $gCurrentOrgId;
+        global $gCurrentOrgId;
 
         $position = BookingStore::find($bookingId);
         if ($position === null || $position['mfb_status'] === BookingStore::STATUS_CANCELLED) {
@@ -839,9 +735,8 @@ class BookingService
         }
         $usrId = (int) $position['mfb_usr_id'];
         $note = '';
-        // Ablaeufe im Buchungskreis der Position (Arbeitsfelder, Profilsynchronisation)
+        // Ablaeufe im Buchungskreis der Position (Vorlagen, manuelle Positionen)
         $service = $this->withScope(CollectionScope::forSource((string) $position['mfb_source'], (int) $gCurrentOrgId));
-        $scope = $service->getScope();
 
         // zu stornierende Positionen bestimmen
         $toCancel = array($position);
@@ -858,12 +753,7 @@ class BookingService
 
         // Rollenentzug nur fuer die Position, ueber die storniert wird (und nur, wenn sie mit storniert wird)
         $revoke = $revokeRole && $mainSelected && $position['mfb_rol_id'] !== null && $position['mfb_source'] === BookingStore::SOURCE_ROLE;
-        $firstDebitReturned = false;
-        $wasExported = false;
         foreach ($toCancel as $item) {
-            if ($item['mfb_status'] === BookingStore::STATUS_EXPORTED) {
-                $wasExported = true;
-            }
             $isMain = ($item['mfb_id'] === $position['mfb_id']);
             BookingStore::update((int) $item['mfb_id'], array(
                 'mfb_status' => BookingStore::STATUS_CANCELLED,
@@ -872,39 +762,14 @@ class BookingService
                 'mfb_role_revoked' => $isMain && $revoke,
                 'mfb_comment' => trim((string) $item['mfb_comment'] . "\n" . $comment)
             ));
-            if ($item['mfb_status'] === BookingStore::STATUS_COLLECTED && $item['mfb_sequence_type'] === 'FRST') {
-                $firstDebitReturned = true;
-            }
         }
 
         if ($revoke) {
             $note = $this->endRoleMembership((int) $position['mfb_rol_id'], $usrId, $date);
         }
 
-        // Lastschrift aus einem laufenden Einzug zurueckgegangen: Faelligkeitsdatum leeren,
-        // damit fuer den naechsten Versuch ein neues gesetzt wird
-        if ($wasExported && count($scope->filterPositions(BookingStore::getByUser($usrId, array(BookingStore::STATUS_EXPORTED)))) === 0) {
-            $user = new User($gDb, $gProfileFields, $usrId);
-            $user->setValue($scope->field(CollectionScope::FIELD_DUEDATE), '');
-            $user->save();
-        }
-
-        // Erstlastschrift zurueckgegangen: Sequenztyp wieder auf FRST, wenn mit dem Mandat sonst nichts
-        // per SEPA eingezogen ist (ueber alle Buchungskreise, weil FRST/RCUR am Mandat haengt)
-        if ($firstDebitReturned) {
-            $otherSepa = false;
-            foreach (BookingStore::getByUser($usrId, array(BookingStore::STATUS_COLLECTED)) as $other) {
-                if ($other['mfb_method'] === BookingStore::METHOD_SEPA) {
-                    $otherSepa = true;
-                    break;
-                }
-            }
-            if (!$otherSepa) {
-                $user = new User($gDb, $gProfileFields, $usrId);
-                $user->setValue($scope->field(CollectionScope::FIELD_SEQUENCETYPE), 'FRST');
-                $user->save();
-            }
-        }
+        // ab 7.0.0 ohne Profilfelder: Faelligkeit steht an der Rechnung, der Sequenztyp ergibt sich aus den Positionen
+        // (eine zurueckgegangene Erstlastschrift ist storniert, damit gilt wieder FRST)
 
         // Erneut einziehen: Forderung als neue offene Position wieder anlegen (gleiche Quelle und Rolle, damit
         // die Neuberechnung sie als offene Rollenposition erkennt und nicht doppelt anlegt). Eine Position,
@@ -940,15 +805,17 @@ class BookingService
             $service->addManual(array($usrId), $template['name'], (float) str_replace(',', '.', $template['amount']), $template['text'] !== '' ? $template['text'] : $template['name'], (int) $position['mfb_year'], 'Zu ' . (string) ($position['mfb_reference'] ?: $position['mfb_rol_name']),
                 (string) ($position['mfb_invoice_no'] ?? ''));
         }
-        $service->syncWorkFields($usrId);
-
-        // neues Faelligkeitsdatum fuer den erneuten Einzug (nur wenn wieder etwas offen ist und nichts mehr
-        // in einer erstellten SEPA-Datei steht)
-        if ($newDueDate !== '' && ($recollected > 0 || ($templateIndex !== null && isset($templates[$templateIndex])))
-            && count($scope->filterPositions(BookingStore::getByUser($usrId, array(BookingStore::STATUS_EXPORTED)))) === 0) {
-            $user = new User($gDb, $gProfileFields, $usrId);
-            $user->setValue($scope->field(CollectionScope::FIELD_DUEDATE), $newDueDate);
-            $user->save();
+        // neues Einzugsdatum fuer den erneuten Einzug an den Lastschrift-Rechnungen der wieder offenen Positionen
+        // (gleiche Rechnung, neuer Einzugstag, docs/konzept-ohne-profilfelder.md E1)
+        if ($newDueDate !== '' && ($recollected > 0 || ($templateIndex !== null && isset($templates[$templateIndex])))) {
+            $invoiceNos = array_unique(array_filter(array_map(static fn (array $item): string => (string) ($item['mfb_invoice_no'] ?? ''), $toCancel)));
+            foreach ($invoiceNos as $invoiceNo) {
+                $invoice = \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find($invoiceNo);
+                if ($invoice !== null && $invoice['mfi_method'] === BookingStore::METHOD_SEPA
+                    && $invoice['status'] === \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN) {
+                    \Plugins\MembershipFee\classes\Invoices\InvoiceStore::update($invoiceNo, array('mfi_due_date' => $newDueDate));
+                }
+            }
         }
         return $note;
     }
@@ -984,7 +851,6 @@ class BookingService
         if (str_starts_with((string) ($position['mfb_import_ref'] ?? ''), self::WAIVE_REF_PREFIX)) {
             BookingStore::update($bookingId, array('mfb_status' => BookingStore::STATUS_CANCELLED, 'mfb_storno_date' => $date,
                 'mfb_storno_reason' => 'Korrektur', 'mfb_comment' => trim((string) $position['mfb_comment'] . "\n" . 'Nachlass zurückgenommen (' . $note . ')')));
-            $service->syncWorkFields($usrId);
             return $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_UNDONE', array((string) $position['mfb_rol_name']));
         }
 
@@ -1025,7 +891,6 @@ class BookingService
             ));
             $message = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_DONE', array($label));
         }
-        $service->syncWorkFields($usrId);
         return $message;
     }
 
@@ -1072,7 +937,6 @@ class BookingService
                 'mfb_comment' => $comment,
                 'mfb_invoice_no' => $invoiceNo
             ));
-            $this->syncWorkFields((int) $usrId);
             $count++;
         }
         return $count;

@@ -301,115 +301,75 @@ function mf_collection_scope(): CollectionScope
 }
 
 /**
- * Mitglieder, die zu ihrem Faelligkeitsdatum schon in einer SEPA-Datei stehen (exportierte Positionen zu diesem
- * Datum und keine offenen Positionen). Gemeinsam fuer sepa_create.php und den Block "SEPA-Datei erzeugen".
+ * Lastschriften des gewaehlten Jahres fuer den Einzug (ab 7.0.0, docs/konzept-ohne-profilfelder.md E1/E10):
+ * je Mitglied hoechstens ein Posten zum fruehesten Einzugsdatum seiner offenen Lastschrift-Rechnungen
+ * (MemberAccount::debit()). Mitglieder ohne IBAN und per "Verschieben" auf Ueberweisung gestellte fehlen.
+ * Wer zu einem Datum schon in einer Datei steht, hat dafuer keine offenen Positionen mehr und fehlt damit auch.
  *
- * @param array<int, string> $candidates usr_id => Faelligkeitsdatum (Y-m-d)
- * @return array<int, true>
+ * @return array<int, array{due: string, sequence: string, amount: float, positions: list<array<string, mixed>>, invoices: list<string>, text: string}>
+ *         usr_id => Lastschrift, nach usr_id sortiert
  */
-function mf_sepa_already_exported(CollectionScope $scope, array $candidates): array
+function mf_sepa_debits(CollectionScope $scope): array
 {
-    $exclude = array();
-    if (count($candidates) === 0) {
-        return $exclude;
+    global $gDb, $gCurrentOrgId, $gProfileFields;
+
+    $usrIds = array();
+    $statement = $gDb->queryPrepared('SELECT DISTINCT mfb_usr_id FROM ' . BookingStore::bookingsTable()
+        . ' WHERE mfb_org_id = ? AND mfb_year = ? AND mfb_status = ? AND mfb_invoice_no IS NOT NULL AND ' . $scope->sourceSqlCondition(),
+        array((int) $gCurrentOrgId, mf_selected_year($scope), BookingStore::STATUS_OPEN));
+    while ($row = $statement->fetch()) {
+        $usrIds[] = (int) $row['mfb_usr_id'];
     }
-    $positionsByUser = BookingStore::getByUsers(array_keys($candidates), array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED));
-    foreach ($candidates as $usrId => $dueDate) {
-        $hasOpen = false;
-        $exportedForDate = false;
-        foreach ($scope->filterPositions($positionsByUser[$usrId] ?? array()) as $position) {
-            if ($position['mfb_status'] === BookingStore::STATUS_OPEN) {
-                $hasOpen = true;
-            } elseif ((string) $position['mfb_due_date'] === $dueDate) {
-                $exportedForDate = true;
-            }
-        }
-        if ($exportedForDate && !$hasOpen) {
-            $exclude[(int) $usrId] = true;
+    if (count($usrIds) === 0) {
+        return array();
+    }
+    $withIban = array();
+    $usfIban = (int) $gProfileFields->getProperty('IBAN', 'usf_id');
+    foreach (array_chunk($usrIds, 500) as $chunk) {
+        $statement = $gDb->queryPrepared('SELECT usd_usr_id FROM ' . TBL_USER_DATA . ' WHERE usd_usf_id = ? AND usd_value <> \'\''
+            . ' AND usd_usr_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', array_merge(array($usfIban), $chunk));
+        while ($row = $statement->fetch()) {
+            $withIban[(int) $row['usd_usr_id']] = true;
         }
     }
-    return $exclude;
+    $transfer = mf_paymethod_override_users($scope);
+    $debits = array();
+    foreach (mf_work_values($scope, $usrIds) as $usrId => $values) {
+        if ($values['debit'] !== null && isset($withIban[$usrId]) && !isset($transfer[$usrId])) {
+            $debits[$usrId] = $values['debit'];
+        }
+    }
+    ksort($debits);
+    return $debits;
 }
 
 /**
- * Faelligkeitsdaten mit Anzahl je Sequenztyp fuer den Block "SEPA-Datei erzeugen" (ohne Mitglieder, die zu diesem
- * Datum schon in einer Datei stehen, und ohne Ueberweiser).
+ * Faelligkeitsdaten mit Anzahl je Sequenztyp fuer den Block "SEPA-Datei erzeugen": Lastschriften des gewaehlten Jahres
+ * (mf_sepa_debits(), ohne Mitglieder, die zu diesem Datum schon in einer Datei stehen, und ohne Ueberweiser).
  *
  * @return array<string, array<string, int>>
  */
 function mf_sepa_duedate_overview(CollectionScope $scope): array
 {
-    $members = list_members(array(
-        $scope->field(CollectionScope::FIELD_DUEDATE),
-        $scope->field(CollectionScope::FIELD_SEQUENCETYPE),
-        $scope->field(CollectionScope::FIELD_FEE),
-        $scope->field(CollectionScope::FIELD_PAID),
-        'IBAN'
-    ), 0);
-    $candidates = array();
-    foreach ($members as $usrId => $memberdata) {
-        $dueDate = (string) ($memberdata[$scope->field(CollectionScope::FIELD_DUEDATE)] ?? '');
-        if ($dueDate === '' || empty($memberdata[$scope->field(CollectionScope::FIELD_FEE)])
-            || !empty($memberdata[$scope->field(CollectionScope::FIELD_PAID)]) || empty($memberdata['IBAN'])) {
-            continue;
-        }
-        $candidates[(int) $usrId] = $dueDate;
-    }
-    // wie sepa_create.php: wer zu diesem Datum schon in einer Datei steht, zaehlt nicht mehr; Ueberweiser auch nicht
-    $exclude = mf_sepa_already_exported($scope, $candidates) + mf_paymethod_override_users($scope);
     $duedates = array();
-    foreach ($members as $usrId => $memberdata) {
-        if (!isset($candidates[(int) $usrId]) || isset($exclude[(int) $usrId])) {
-            continue;
+    foreach (mf_sepa_debits($scope) as $debit) {
+        $sequenceType = in_array($debit['sequence'], array('RCUR', 'FNAL', 'OOFF'), true) ? $debit['sequence'] : 'FRST';
+        if (!isset($duedates[$debit['due']])) {
+            $duedates[$debit['due']] = array('FRST' => 0, 'RCUR' => 0, 'FNAL' => 0, 'OOFF' => 0);
         }
-        $dueDate = $candidates[(int) $usrId];
-        $sequenceType = (string) ($memberdata[$scope->field(CollectionScope::FIELD_SEQUENCETYPE)] ?? '');
-        $sequenceType = in_array($sequenceType, array('RCUR', 'FNAL', 'OOFF'), true) ? $sequenceType : 'FRST';
-        if (!isset($duedates[$dueDate])) {
-            $duedates[$dueDate] = array('FRST' => 0, 'RCUR' => 0, 'FNAL' => 0, 'OOFF' => 0);
-        }
-        $duedates[$dueDate][$sequenceType]++;
+        $duedates[$debit['due']][$sequenceType]++;
     }
     ksort($duedates);
     return $duedates;
 }
 
 /**
- * Jahr, auf das sich ein Buchungskreis gerade bezieht (Anzeige in der Umschaltung Mitgliedsbeitrag/Arbeitsdienst).
- * Mitgliedsbeitrag: Beitragsjahr aus den Einstellungen. Arbeitsdienst: Leistungsjahr(e) der offenen
- * AD-Positionen, sonst das letzte Leistungsjahr mit AD-Positionen, sonst das Jahr, das "Arbeitsdienst
- * abrechnen" vorschlaegt (bis Juni das Vorjahr).
+ * Jahr, auf das sich ein Buchungskreis gerade bezieht (Anzeige in der Umschaltung Mitgliedsbeitrag/Arbeitsdienst):
+ * das in dieser Sitzung gewaehlte Beitrags- bzw. Leistungsjahr (ab 7.0.0 wirkt auch der Einzug nur fuer dieses Jahr).
  */
 function mf_collection_year_label(CollectionScope $scope): string
 {
-    global $gDb, $gCurrentOrgId;
-
-    if ($scope->isMembership()) {
-        return (string) getContributionYear();
-    }
-    try {
-        $years = array();
-        $statement = $gDb->queryPrepared('SELECT DISTINCT mfb_year FROM ' . BookingStore::bookingsTable()
-            . ' WHERE mfb_org_id = ? AND mfb_status = ? AND ' . $scope->sourceSqlCondition() . ' ORDER BY mfb_year',
-            array((int) $gCurrentOrgId, BookingStore::STATUS_OPEN));
-        while ($row = $statement->fetch()) {
-            $years[] = (int) $row['mfb_year'];
-        }
-        if (count($years) === 0) {
-            $statement = $gDb->queryPrepared('SELECT MAX(mfb_year) FROM ' . BookingStore::bookingsTable()
-                . ' WHERE mfb_org_id = ? AND ' . $scope->sourceSqlCondition(), array((int) $gCurrentOrgId));
-            $last = (int) $statement->fetchColumn();
-            if ($last > 0) {
-                $years[] = $last;
-            }
-        }
-    } catch (\Throwable $e) {
-        $years = array();
-    }
-    if (count($years) === 0) {
-        $years[] = ((int) date('n') <= 6) ? (int) date('Y') - 1 : (int) date('Y');
-    }
-    return implode('/', $years);
+    return (string) mf_selected_year($scope);
 }
 
 /** URL des Menuepunkts "Arbeitsdienst erfassen" (eigenes Recht ueber "Sichtbar für") */
@@ -753,9 +713,17 @@ function list_members($fields, $rols = array(), $conditions = '', bool $raw = fa
     $addString = '';
     $sql = '';
 
+    $computed = mf_computed_field_names();
     foreach ($fields as $field => $data) {
         $nameRow = $data;
         $nameIntern = $data;
+
+        // ab 7.0.0: Beitrag, Beitragstext, Faelligkeit, Sequenztyp und Bezahlt sind keine Profilfelder mehr,
+        // sondern werden berechnet (mf_overlay_work_fields); nur der Abgleich ($raw) liest noch vorhandene Altfelder
+        if (isset($computed[$data]) && !($raw && (int) $gProfileFields->getProperty($data, 'usf_id') > 0)) {
+            $rowArray[] = $data;
+            continue;
+        }
 
         if (substr($data, 0, 1) == 'p') {
             $usfID = substr($data, 1);
@@ -852,23 +820,50 @@ function list_members($fields, $rols = array(), $conditions = '', bool $raw = fa
     while ($row = $statement->fetch()) {
         $members[$row['mem_usr_id']] = array();
         foreach ($rowArray as $key) {
-            if ($key === 'FEE' . $GLOBALS['gCurrentOrgId']) {
+            if (!array_key_exists($key, $row)) {
+                $members[$row['mem_usr_id']][$key] = '';
+            } elseif ($key === 'FEE' . $GLOBALS['gCurrentOrgId']) {
                 $members[$row['mem_usr_id']][$key] = normalize_fee($row[$key]);
             } else {
                 $members[$row['mem_usr_id']][$key] = (string) $row[$key];
             }
         }
     }
-    // ab 6.15.0: Beitrag, Beitragstext und Bezahlt aus der Buchungshistorie statt aus dem Profil ($raw = Profilwerte)
+    // Beitrag, Beitragstext, Faelligkeit, Sequenztyp und Bezahlt aus Buchungshistorie und Rechnungen ($raw = Profilwerte)
     return $raw ? $members : mf_overlay_work_fields($members, $rowArray);
 }
 
 /**
- * Berechnete Werte fuer Beitrag, Beitragstext und Bezahlt je Mitglied aus der Buchungshistorie
- * (docs/konzept-ohne-profilfelder.md, 6.15.0). Ersetzt das Lesen der Profilfelder; geschrieben werden sie noch.
+ * Namen der berechneten Spalten beider Buchungskreise (frueher Profilfelder): usf_name_intern => [Buchungskreis, Art].
+ *
+ * @return array<string, array{0: CollectionScope, 1: string}>
+ */
+function mf_computed_field_names(): array
+{
+    global $gCurrentOrgId;
+
+    $names = array();
+    foreach (array(CollectionScope::membership((int) $gCurrentOrgId), CollectionScope::work((int) $gCurrentOrgId)) as $scope) {
+        foreach ($scope->fields() as $kind => $intern) {
+            $names[$intern] = array($scope, $kind);
+        }
+    }
+    return $names;
+}
+
+/**
+ * Berechnete Werte fuer Beitrag, Beitragstext, Bezahlt, Faelligkeit und Sequenztyp je Mitglied aus Buchungshistorie und
+ * Rechnungen (docs/konzept-ohne-profilfelder.md). Ab 7.0.0 gibt es die Profilfelder dafuer nicht mehr.
+ *
+ * Beitragsjahr bzw. Leistungsjahr: es zaehlen nur Positionen des gewaehlten Jahres (E10: Einzug je Jahr).
+ * Faelligkeit (E1): Einzugsdatum der offenen Lastschrift-Rechnung des Jahres bzw. bei laufendem Einzug das Datum der
+ * exportierten Positionen. Sequenztyp (E4/E5): von Hand an der Rechnung, sonst FRST bis zur ersten eingezogenen
+ * Lastschrift mit dem Mandat oder nach einem Bankwechsel (ORIG_DEBTOR_AGENT = SMNDA), sonst RCUR.
  *
  * @param array<int, int|string> $usrIds
- * @return array<int, array{amount: ?float, text: string, paid: string, positions: list<array<string, mixed>>}>
+ * @return array<int, array{amount: ?float, text: string, paid: string, due: string, sequence: string, invoices: list<string>, positions: list<array<string, mixed>>, debit: ?array{due: string, sequence: string, amount: float, positions: list<array<string, mixed>>, invoices: list<string>, text: string}, collection: ?array{due: string, sequence: string, amount: float, positions: list<array<string, mixed>>, invoices: list<string>, text: string}}>
+ *         debit = naechste Lastschrift (nur offene Positionen auf Lastschrift-Rechnungen, MemberAccount::debit());
+ *         collection = Lastschrift fuer Vorabinformation und Mails: laufender Einzug (exportiert), sonst debit
  */
 function mf_work_values(CollectionScope $scope, array $usrIds): array
 {
@@ -883,36 +878,86 @@ function mf_work_values(CollectionScope $scope, array $usrIds): array
         $pPreferences->read();
     }
     $year = mf_selected_year($scope);
-    $positions = BookingStore::getByUsers($usrIds, array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED));
-    foreach (BookingStore::getByUsers($usrIds, array(BookingStore::STATUS_COLLECTED), $year) as $usrId => $rows) {
-        $positions[$usrId] = array_merge($positions[$usrId] ?? array(), $rows);
-    }
+    $positions = BookingStore::getByUsers($usrIds, array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED, BookingStore::STATUS_COLLECTED), $year);
 
-    // Namen fuer den Zusatz "abweichender Kontoinhaber" im Beitragstext
-    $names = array();
+    // Namen fuer den Zusatz "abweichender Kontoinhaber" im Beitragstext, Bankwechsel fuer den Sequenztyp
+    $profile = array();
     $fieldIds = array();
-    foreach (array('DEBTOR', 'FIRST_NAME', 'LAST_NAME') as $name) {
+    foreach (array('DEBTOR', 'FIRST_NAME', 'LAST_NAME', 'ORIG_DEBTOR_AGENT') as $name) {
         $fieldIds[(int) $gProfileFields->getProperty($name, 'usf_id')] = $name;
     }
+    unset($fieldIds[0]);
     foreach (array_chunk($usrIds, 500) as $chunk) {
         $statement = $gDb->queryPrepared('SELECT usd_usr_id, usd_usf_id, usd_value FROM ' . TBL_USER_DATA
             . ' WHERE usd_usf_id IN (' . implode(',', array_fill(0, count($fieldIds), '?')) . ')'
             . ' AND usd_usr_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')',
             array_merge(array_keys($fieldIds), $chunk));
         while ($row = $statement->fetch()) {
-            $names[(int) $row['usd_usr_id']][$fieldIds[(int) $row['usd_usf_id']] ?? ''] = (string) $row['usd_value'];
+            $profile[(int) $row['usd_usr_id']][$fieldIds[(int) $row['usd_usf_id']] ?? ''] = (string) $row['usd_value'];
         }
     }
+
+    // offene Rechnungen des Jahres mit Lastschrift: Einzugsdatum und Sequenztyp von Hand
+    $invoices = array();
+    \Plugins\MembershipFee\classes\Invoices\InvoiceStore::ensureTable();
+    foreach (\Plugins\MembershipFee\classes\Invoices\InvoiceStore::search(array('kind' => $scope->key(), 'year' => $year, 'usr_ids' => $usrIds)) as $invoice) {
+        $invoices[(string) $invoice['mfi_invoice_no']] = $invoice;
+    }
+    $autoSequence = mf_auto_sequence_types($usrIds);
 
     $service = new BookingService($pPreferences->config, $scope);
     $result = array();
     foreach ($usrIds as $usrId) {
-        $state = MemberAccount::workState($scope->filterPositions($positions[$usrId] ?? array()), $year);
+        $own = $scope->filterPositions($positions[$usrId] ?? array());
+        $state = MemberAccount::workState($own, $year);
+        $debtor = array($profile[$usrId]['DEBTOR'] ?? '', $profile[$usrId]['FIRST_NAME'] ?? '', $profile[$usrId]['LAST_NAME'] ?? '');
+
+        // naechste Lastschrift aus den offenen Positionen auf Lastschrift-Rechnungen (E1/E10)
+        $debit = MemberAccount::debit($own, $invoices);
+        if ($debit !== null) {
+            $debit['sequence'] = $debit['sequence'] !== ''
+                ? $debit['sequence']
+                : ((($profile[$usrId]['ORIG_DEBTOR_AGENT'] ?? '') === 'SMNDA') ? 'FRST' : ($autoSequence[$usrId] ?? 'FRST'));
+            $debit['text'] = $service->workText($debit['positions'], ...$debtor);
+        }
+
+        // Faelligkeit/Sequenztyp der Anzeige: laufender Einzug (exportiert), sonst die naechste Lastschrift
+        $due = '';
+        $sequence = '';
+        foreach ($state['positions'] as $position) {
+            if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED && $due === '') {
+                $due = substr((string) $position['mfb_due_date'], 0, 10);
+                $sequence = (string) $position['mfb_sequence_type'];
+            }
+        }
+        if ($due === '' && $state['paid'] === '' && $debit !== null) {
+            $due = $debit['due'];
+            $sequence = $debit['sequence'];
+        }
+        $invoiceNos = array();
+        foreach ($state['positions'] as $position) {
+            $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
+            if ($invoiceNo !== '' && !in_array($invoiceNo, $invoiceNos, true)) {
+                $invoiceNos[] = $invoiceNo;
+            }
+        }
+        $text = $service->workText($state['positions'], ...$debtor);
+        // Lastschrift fuer Vorabinformation und Mailplatzhalter: laufender Einzug (exportiert), sonst die naechste
+        $collection = $debit;
+        if ($state['paid'] === '' && count($state['positions']) > 0 && $state['positions'][0]['mfb_status'] === BookingStore::STATUS_EXPORTED) {
+            $collection = array('due' => $due, 'sequence' => $sequence, 'amount' => (float) $state['amount'], 'positions' => $state['positions'],
+                'invoices' => $invoiceNos, 'text' => $text);
+        }
         $result[$usrId] = array(
             'amount' => $state['amount'],
-            'text' => $service->workText($state['positions'], $names[$usrId]['DEBTOR'] ?? '', $names[$usrId]['FIRST_NAME'] ?? '', $names[$usrId]['LAST_NAME'] ?? ''),
+            'text' => $text,
             'paid' => $state['paid'],
-            'positions' => $state['positions']
+            'due' => $due,
+            'sequence' => $sequence,
+            'invoices' => $invoiceNos,
+            'positions' => $state['positions'],
+            'debit' => $debit,
+            'collection' => $collection
         );
     }
     return $result;
@@ -921,12 +966,18 @@ function mf_work_values(CollectionScope $scope, array $usrIds): array
 /**
  * Berechneter Wert eines Arbeitsfelds fuer ein Mitglied (statt $user->getValue() auf das Profilfeld).
  *
- * @param string $field CollectionScope::FIELD_FEE, FIELD_TEXT oder FIELD_PAID
+ * @param string $field CollectionScope::FIELD_FEE, FIELD_TEXT, FIELD_PAID, FIELD_DUEDATE oder FIELD_SEQUENCETYPE
  * @param bool $display true = fuer die Anzeige formatiert (Betrag mit Dezimalkomma, Datum im Admidio-Format)
+ * @param bool $collection true = Betrag und Text der Lastschrift (Vorabinformation), soweit es eine gibt
  */
-function mf_work_value(CollectionScope $scope, int $usrId, string $field, bool $display = false): string
+function mf_work_value(CollectionScope $scope, int $usrId, string $field, bool $display = false, bool $collection = false): string
 {
-    $values = mf_work_values($scope, array($usrId))[$usrId] ?? array('amount' => null, 'text' => '', 'paid' => '');
+    $values = mf_work_values($scope, array($usrId))[$usrId] ?? mf_work_values_empty();
+    if ($collection && $values['collection'] !== null) {
+        // Vorabinformation/Mail: Betrag und Text der Lastschrift (ohne noch nicht abgerechnete Positionen)
+        $values['amount'] = $values['collection']['amount'];
+        $values['text'] = $values['collection']['text'];
+    }
     if ($field === CollectionScope::FIELD_FEE) {
         if ($values['amount'] === null) {
             return '';
@@ -940,12 +991,18 @@ function mf_work_value(CollectionScope $scope, int $usrId, string $field, bool $
     if ($field === CollectionScope::FIELD_PAID) {
         return $display ? mf_format_date($values['paid']) : $values['paid'];
     }
+    if ($field === CollectionScope::FIELD_DUEDATE) {
+        return $display ? mf_format_date($values['due']) : $values['due'];
+    }
+    if ($field === CollectionScope::FIELD_SEQUENCETYPE) {
+        return $values['sequence'];
+    }
     throw new \InvalidArgumentException('Kein berechnetes Arbeitsfeld: ' . $field);
 }
 
 /**
- * Ersetzt in einem Ergebnis von list_members() die Profilfelder Beitrag, Beitragstext und Bezahlt (beider
- * Buchungskreise, als Name oder als p+usf_id angefragt) durch die berechneten Werte aus der Buchungshistorie.
+ * Fuellt in einem Ergebnis von list_members() die berechneten Spalten Beitrag, Beitragstext, Faelligkeit, Sequenztyp und
+ * Bezahlt (beider Buchungskreise, als Name oder als p+usf_id eines Altfelds angefragt) aus Buchungshistorie und Rechnungen.
  *
  * @param array<int|string, array<string, mixed>> $members
  * @param array<int, string> $keys Spaltenschluessel aus list_members()
@@ -960,8 +1017,7 @@ function mf_overlay_work_fields(array $members, array $keys): array
     }
     foreach (array(CollectionScope::membership((int) $gCurrentOrgId), CollectionScope::work((int) $gCurrentOrgId)) as $scope) {
         $map = array();
-        foreach (array(CollectionScope::FIELD_FEE, CollectionScope::FIELD_TEXT, CollectionScope::FIELD_PAID) as $kind) {
-            $intern = $scope->field($kind);
+        foreach ($scope->fields() as $kind => $intern) {
             $usfId = (string) $gProfileFields->getProperty($intern, 'usf_id');
             foreach ($keys as $key) {
                 if ($key === $intern || ($usfId !== '' && $usfId !== '0' && (string) $key === $usfId)) {
@@ -974,22 +1030,52 @@ function mf_overlay_work_fields(array $members, array $keys): array
         }
         $values = mf_work_values($scope, array_keys($members));
         foreach ($members as $usrId => $row) {
-            $value = $values[(int) $usrId] ?? array('amount' => null, 'text' => '', 'paid' => '');
+            $value = $values[(int) $usrId] ?? mf_work_values_empty();
             foreach ($map as $key => $kind) {
-                if ($kind === CollectionScope::FIELD_FEE) {
+                $members[$usrId][$key] = match ($kind) {
                     // wie bisher: Beitrag des Mitgliedsbeitrags als Zahl (normalize_fee), sonst als Text
-                    $members[$usrId][$key] = ($key === 'FEE' . (int) $gCurrentOrgId)
+                    CollectionScope::FIELD_FEE => ($key === 'FEE' . (int) $gCurrentOrgId)
                         ? (float) ($value['amount'] ?? 0.0)
-                        : ($value['amount'] === null ? '' : number_format((float) $value['amount'], 2, '.', ''));
-                } elseif ($kind === CollectionScope::FIELD_TEXT) {
-                    $members[$usrId][$key] = $value['text'];
-                } else {
-                    $members[$usrId][$key] = $value['paid'];
-                }
+                        : ($value['amount'] === null ? '' : number_format((float) $value['amount'], 2, '.', '')),
+                    CollectionScope::FIELD_TEXT => $value['text'],
+                    CollectionScope::FIELD_DUEDATE => $value['due'],
+                    CollectionScope::FIELD_SEQUENCETYPE => $value['sequence'],
+                    default => $value['paid']
+                };
             }
         }
     }
     return $members;
+}
+
+/**
+ * Leerer Stand fuer Mitglieder ohne Positionen (Rueckgabeformat von mf_work_values()).
+ *
+ * @return array{amount: ?float, text: string, paid: string, due: string, sequence: string, invoices: list<string>, positions: list<array<string, mixed>>, debit: null, collection: null}
+ */
+function mf_work_values_empty(): array
+{
+    return array('amount' => null, 'text' => '', 'paid' => '', 'due' => '', 'sequence' => '', 'invoices' => array(), 'positions' => array(), 'debit' => null, 'collection' => null);
+}
+
+/**
+ * Fruehere Arbeitsfelder (bis 6.x) der aktuellen Organisation, die es noch im Profil gibt: Beitrag, Beitragstext,
+ * Faelligkeit, Sequenztyp, Bezahlt beider Buchungskreise. Die Umstellung auf 7.0 (migration.php) loescht sie.
+ *
+ * @return array<string, int> usf_name_intern => usf_id
+ */
+function mf_legacy_work_fields(): array
+{
+    global $gDb;
+
+    $names = array_keys(mf_computed_field_names());
+    $result = array();
+    $statement = $gDb->queryPrepared('SELECT usf_name_intern, usf_id FROM ' . TBL_USER_FIELDS
+        . ' WHERE usf_name_intern IN (' . implode(',', array_fill(0, count($names), '?')) . ')', $names);
+    while ($row = $statement->fetch()) {
+        $result[(string) $row['usf_name_intern']] = (int) $row['usf_id'];
+    }
+    return $result;
 }
 
 /**
@@ -1398,7 +1484,7 @@ function check_mandate_management()
     ), 0);
 
     foreach ($members as $member => $memberdata) {
-        if ((strlen($memberdata['IBAN']) !== 0) && (strlen($memberdata['FEE' . $GLOBALS['gCurrentOrgId']]) !== 0) && ((strlen($memberdata['MANDATEID' . $GLOBALS['gCurrentOrgId']]) === 0) || (strlen($memberdata['MANDATEDATE' . $GLOBALS['gCurrentOrgId']]) === 0))) {
+        if ((strlen($memberdata['IBAN']) !== 0) && (normalize_fee($memberdata['FEE' . $GLOBALS['gCurrentOrgId']]) != 0) && ((strlen($memberdata['MANDATEID' . $GLOBALS['gCurrentOrgId']]) === 0) || (strlen($memberdata['MANDATEDATE' . $GLOBALS['gCurrentOrgId']]) === 0))) {
             $user->readDataById($member);
             $ret[] = '- <a href="' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_MODULES . '/profile/profile.php', array(
                 'user_uuid' => $user->getValue('usr_uuid')
@@ -1739,17 +1825,6 @@ function date_format2mysql($date)
  * Callbackfunktion fuer array_filter
  *
  * @param string $wert
- * @return bool true, wenn Beitrag != NULL ist
- */
-function delete_without_BEITRAG($wert)
-{
-    return $wert['FEE' . $GLOBALS['gCurrentOrgId']] != NULL;
-}
-
-/**
- * Callbackfunktion fuer array_filter
- *
- * @param string $wert
  * @return bool true, wenn IBAN != NULL ist
  */
 function delete_without_IBAN($wert)
@@ -1777,17 +1852,6 @@ function delete_without_BIC($wert)
 function delete_with_MANDATEID($wert)
 {
     return ! ($wert['MANDATEID' . $GLOBALS['gCurrentOrgId']] != NULL);
-}
-
-/**
- * Callbackfunktion fuer array_filter
- *
- * @param string $wert
- * @return bool true, wenn Bezahlt == NULL ist
- */
-function delete_with_BEZAHLT($wert)
-{
-    return ! ($wert['PAID' . $GLOBALS['gCurrentOrgId']] != NULL);
 }
 
 /**
@@ -1969,8 +2033,8 @@ function replace_emailparameter($text, $user)
     $text = preg_replace('/#birthday#/', $user->getValue('BIRTHDAY'), $text);
     $text = preg_replace('/#organization_long_name#/', $gCurrentOrganization->getValue('org_longname'), $text);
     // ab 6.15.0 aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md); Faelligkeit noch aus dem Profil
-    $text = preg_replace('/#fee#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_FEE, true), $text);
-    $text = preg_replace('/#due_day#/', $user->getValue($scope->field(CollectionScope::FIELD_DUEDATE)), $text);
+    $text = preg_replace('/#fee#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_FEE, true, true), $text);
+    $text = preg_replace('/#due_day#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_DUEDATE, true), $text);
     $text = preg_replace('/#mandate_id#/', $user->getValue('MANDATEID' . $gCurrentOrgId), $text);
     $text = preg_replace('/#mandate_date#/', $user->getValue('MANDATEDATE' . $gCurrentOrgId), $text);
     $text = preg_replace('/#creditor_id#/', $pPreferences->config['Kontodaten']['ci'], $text);
@@ -1982,7 +2046,7 @@ function replace_emailparameter($text, $user)
     } else {
         $text = preg_replace('/#debtor#/', $user->getValue('FIRST_NAME') . ' ' . $user->getValue('LAST_NAME'), $text);
     }
-    $text = preg_replace('/#membership_fee_text#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_TEXT), $text);
+    $text = preg_replace('/#membership_fee_text#/', mf_work_value($scope, (int) $user->getValue('usr_id'), CollectionScope::FIELD_TEXT, false, true), $text);
     $text = preg_replace('/#iban_obfuscated#/', obfuscate_iban($user->getValue('IBAN')), $text);
     $text = preg_replace('/#membernumber#/', $user->getValue('MEMBERNUMBER' . $gCurrentOrgId), $text);
 
@@ -2007,19 +2071,6 @@ function replace_emailparameter($text, $user)
     }
 
     return $text;
-}
-
-/**
- * Anfang des SEPA-Verwendungszwecks: "Rechnung <Nummer> " der aktuellen Lastschrift-Rechnung des Mitglieds,
- * damit der Kontoauszug des Mitglieds die Rechnungsnummer zeigt; ohne Rechnung leer.
- */
-function mf_sepa_invoice_prefix(int $usrId, CollectionScope $scope): string
-{
-    $invoice = mf_current_invoice($usrId, $scope);
-    if ($invoice === null || $invoice['mfi_method'] !== \Plugins\MembershipFee\classes\Invoices\InvoicePlanner::METHOD_SEPA) {
-        return '';
-    }
-    return 'Rechnung ' . $invoice['mfi_invoice_no'] . ' ';
 }
 
 /**
@@ -3158,12 +3209,16 @@ function mf_menu_groups(): array
             'email_notifications' => array('PLG_MEMBERSHIPFEE_EMAIL_NOTIFICATIONS', 'bi-envelope'),
             'testssetup' => array('PLG_MEMBERSHIPFEE_TESTS', 'bi-heart-pulse'),
             'access_preferences' => array('PLG_MEMBERSHIPFEE_ACCESS_PREFERENCES', 'bi-key-fill'),
-            'delete' => array('PLG_MEMBERSHIPFEE_RESET', 'bi-trash'),
+            'migration' => array('PLG_MEMBERSHIPFEE_MIGRATION_7', 'bi-arrow-up-circle'),
             'uninstallation' => array('PLG_MEMBERSHIPFEE_UNINSTALLATION', 'bi-trash'),
             'plugin_informations' => array('PLG_MEMBERSHIPFEE_PLUGIN_INFORMATION', 'bi-info-circle')
         );
         foreach ($preferences as $id => $definition) {
             if ($id === 'profileaddin' && !$gCurrentUser->isAdministrator()) {
+                continue;
+            }
+            // Umstellung auf 7.0 nur, solange es die frueheren Profilfelder noch gibt
+            if ($id === 'migration' && count(mf_legacy_work_fields()) === 0) {
                 continue;
             }
             $entries[] = $main('preferences_' . $id, $gL10n->get($definition[0]), $definition[1]);
@@ -3463,7 +3518,8 @@ function mf_paymethod_override_users(CollectionScope $scope): array
         return array();
     }
     $result = array();
-    foreach (BookingStore::getByUsers(array_keys($overrides), array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED)) as $usrId => $positions) {
+    // nur Positionen des gewaehlten Jahres (Einzug und Beitragszahlungen je Jahr, E10)
+    foreach (BookingStore::getByUsers(array_keys($overrides), array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED), mf_selected_year($scope)) as $usrId => $positions) {
         foreach ($scope->filterPositions($positions) as $position) {
             if (($overrides[(int) $usrId][(int) $position['mfb_year']] ?? null) === \Plugins\MembershipFee\classes\Invoices\InvoicePlanner::METHOD_MANUAL) {
                 $result[(int) $usrId] = true;

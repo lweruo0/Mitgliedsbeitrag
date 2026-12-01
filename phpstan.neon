@@ -6,6 +6,7 @@ parameters:
         - classes/Bookings/CollectionScope.php
         - classes/Bookings/YearChoice.php
         - classes/Bookings/MemberAccount.php
+        - classes/Checks/OldOpenPositionsCheck.php
         - classes/Work
     bootstrapFiles:
         - tests/bootstrap.php

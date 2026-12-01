@@ -147,11 +147,8 @@ $config_default['Plugininformationen']['stand'] = '';
 
 // Spalten fuer die Ansichtsdefinitionen
 $config_default['columnconfig'] = array(
+    // ab 7.0.0 ohne Bezahlt/Faelligkeit/Sequenztyp/Beitrag: diese Werte zeigen die Seiten selbst (berechnet)
     'payments_fields' => array(
-        'p' . $gProfileFields->getProperty('PAID' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
-        'p' . $gProfileFields->getProperty('DUEDATE' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
-        'p' . $gProfileFields->getProperty('SEQUENCETYPE' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
-        'p' . $gProfileFields->getProperty('FEE' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
         'p' . $gProfileFields->getProperty('LAST_NAME', 'usf_id'),
         'p' . $gProfileFields->getProperty('FIRST_NAME', 'usf_id'),
         'p' . $gProfileFields->getProperty('BIRTHDAY', 'usf_id')
@@ -169,9 +166,6 @@ $config_default['columnconfig'] = array(
         'p' . $gProfileFields->getProperty('BIRTHDAY', 'usf_id')
     ),
     'duedates_fields' => array(
-        'p' . $gProfileFields->getProperty('DUEDATE' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
-        'p' . $gProfileFields->getProperty('SEQUENCETYPE' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
-        'p' . $gProfileFields->getProperty('FEE' . $GLOBALS['gCurrentOrgId'], 'usf_id'),
         'p' . $gProfileFields->getProperty('LAST_NAME', 'usf_id'),
         'p' . $gProfileFields->getProperty('FIRST_NAME', 'usf_id'),
         'p' . $gProfileFields->getProperty('BIRTHDAY', 'usf_id')

@@ -62,43 +62,8 @@ if ($getMode == 'anlegen') {
         setUserField($cat_id_mitgliedschaft, $arr['SOLL']['TBL_USER_FIELDS']['Beitritt'], $nextFieldSequence);
     }
 
-    // pruefen, ob es die Kategorie Mitgliedsbeitrag gibt, wenn nicht: anlegen
-    if (! isset($arr['IST']['TBL_CATEGORIES']['Mitgliedsbeitrag']['cat_id'])) {
-        $nextCatSequence = getNextCatSequence('USF');
-        setCategory($arr['SOLL']['TBL_CATEGORIES']['Mitgliedsbeitrag'], $nextCatSequence);
-    }
-
-    $cat_id_mitgliedsbeitrag = getCat_IDPMB('MEMBERSHIP_FEE' . $gCurrentOrgId);
-    $nextFieldSequence = getNextFieldSequence($cat_id_mitgliedsbeitrag);
-
-    // pruefen, ob es das Profilfeld Bezahlt gibt, wenn nicht: anlegen
-    if (! isset($arr['IST']['TBL_USER_FIELDS']['Bezahlt']['usf_name'])) {
-        setUserField($cat_id_mitgliedsbeitrag, $arr['SOLL']['TBL_USER_FIELDS']['Bezahlt'], $nextFieldSequence);
-        $nextFieldSequence ++;
-    }
-
-    // pruefen, ob es das Profilfeld Beitrag gibt, wenn nicht: anlegen
-    if (! isset($arr['IST']['TBL_USER_FIELDS']['Beitrag']['usf_name'])) {
-        setUserField($cat_id_mitgliedsbeitrag, $arr['SOLL']['TBL_USER_FIELDS']['Beitrag'], $nextFieldSequence);
-        $nextFieldSequence ++;
-    }
-
-    // pruefen, ob es das Profilfeld Beitragstext gibt, wenn nicht: anlegen
-    if (! isset($arr['IST']['TBL_USER_FIELDS']['Beitragstext']['usf_name'])) {
-        setUserField($cat_id_mitgliedsbeitrag, $arr['SOLL']['TBL_USER_FIELDS']['Beitragstext'], $nextFieldSequence);
-        $nextFieldSequence ++;
-    }
-
-    // pruefen, ob es das Profilfeld Sequenztyp gibt, wenn nicht: anlegen
-    if (! isset($arr['IST']['TBL_USER_FIELDS']['Sequenztyp']['usf_name'])) {
-        setUserField($cat_id_mitgliedsbeitrag, $arr['SOLL']['TBL_USER_FIELDS']['Sequenztyp'], $nextFieldSequence);
-        $nextFieldSequence ++;
-    }
-
-    // pruefen, ob es das Profilfeld Faelligkeitsdatum gibt, wenn nicht: anlegen
-    if (! isset($arr['IST']['TBL_USER_FIELDS']['Faelligkeitsdatum']['usf_name'])) {
-        setUserField($cat_id_mitgliedsbeitrag, $arr['SOLL']['TBL_USER_FIELDS']['Faelligkeitsdatum'], $nextFieldSequence);
-    }
+    // ab 7.0.0 keine Kategorie Mitgliedsbeitrag mehr: Beitrag, Beitragstext, Faelligkeit, Sequenztyp und Bezahlt
+    // werden aus Buchungshistorie und Rechnungen berechnet (docs/konzept-ohne-profilfelder.md)
 
     // pruefen, ob es die Kategorie Mandat gibt, wenn nicht: anlegen
     if (! isset($arr['IST']['TBL_CATEGORIES']['Mandat']['cat_id'])) {
@@ -246,42 +211,6 @@ if ($getMode == 'start' || $getMode == 'anlegen') // Default: start
     $table->addRowByArray($columnValues);
 
     $columnValues = array();
-    $columnValues[] = $gL10n->get('PLG_MEMBERSHIPFEE_MEMBERSHIP_FEE');
-    $columnValues[] = $leer;
-    $columnValues[] = ! (isset($arr['IST']['TBL_CATEGORIES']['Mitgliedsbeitrag']['cat_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('SYS_CONTRIBUTION');
-    $columnValues[] = ! (isset($arr['IST']['TBL_USER_FIELDS']['Beitrag']['usf_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_PAID');
-    $columnValues[] = ! (isset($arr['IST']['TBL_USER_FIELDS']['Bezahlt']['usf_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTORY_TEXT');
-    $columnValues[] = ! (isset($arr['IST']['TBL_USER_FIELDS']['Beitragstext']['usf_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_SEQUENCETYPE');
-    $columnValues[] = ! (isset($arr['IST']['TBL_USER_FIELDS']['Sequenztyp']['usf_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_DUEDATE');
-    $columnValues[] = ! (isset($arr['IST']['TBL_USER_FIELDS']['Faelligkeitsdatum']['usf_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
     $columnValues[] = $gL10n->get('PLG_MEMBERSHIPFEE_MANDATE');
     $columnValues[] = $leer;
     $columnValues[] = ! (isset($arr['IST']['TBL_CATEGORIES']['Mandat']['cat_name'])) ? '<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_MISSING') . '</strong>' : $gL10n->get('PLG_MEMBERSHIPFEE_AVAILABLE');
@@ -377,7 +306,7 @@ if ($getMode == 'start' || $getMode == 'anlegen') // Default: start
         'setFocus' => false
     ));
 
-    if ((! isset($arr['IST']['TBL_USER_FIELDS']['Beitritt']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Bezahlt']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Mitgliedsnummer']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Beitrag']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Beitragstext']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Faelligkeitsdatum']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['IBAN']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['BIC']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Bankname']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Kontoinhaber']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Sequenztyp']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Mandatsreferenz']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberStrasse']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberPLZ']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberOrt']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberEMail']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Orig_Debtor_Agent']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Orig_IBAN']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Orig_Mandatsreferenz']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Mandatsdatum']['usf_name']))) {
+    if ((! isset($arr['IST']['TBL_USER_FIELDS']['Beitritt']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Mitgliedsnummer']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['IBAN']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['BIC']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Bankname']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Kontoinhaber']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Mandatsreferenz']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberStrasse']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberPLZ']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberOrt']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['KontoinhaberEMail']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Orig_Debtor_Agent']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Orig_IBAN']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Orig_Mandatsreferenz']['usf_name'])) || (! isset($arr['IST']['TBL_USER_FIELDS']['Mandatsdatum']['usf_name']))) {
         $form->addDescription($gL10n->get('PLG_MEMBERSHIPFEE_FIELDS_SHOULD_BE_CREATED'));
 
         $form->openButtonGroup();
@@ -467,41 +396,6 @@ if ($getMode == 'start' || $getMode == 'anlegen') // Default: start
     $columnValues[] = $leer;
     $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_ACCESSION');
     $columnValues = array_merge($columnValues, SollIstProfilfeld($arr, 'Beitritt'));
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $gL10n->get('PLG_MEMBERSHIPFEE_MEMBERSHIP_FEE');
-    $columnValues = array_merge($columnValues, SollIstKategorie($arr, 'Mitgliedsbeitrag'));
-    $table->addRowByArray($columnValues, '', null, 8, 5);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('SYS_CONTRIBUTION');
-    $columnValues = array_merge($columnValues, SollIstProfilfeld($arr, 'Beitrag'));
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_PAID');
-    $columnValues = array_merge($columnValues, SollIstProfilfeld($arr, 'Bezahlt'));
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTORY_TEXT');
-    $columnValues = array_merge($columnValues, SollIstProfilfeld($arr, 'Beitragstext'));
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_SEQUENCETYPE');
-    $columnValues = array_merge($columnValues, SollIstProfilfeld($arr, 'Sequenztyp'));
-    $table->addRowByArray($columnValues);
-
-    $columnValues = array();
-    $columnValues[] = $leer;
-    $columnValues[] = $strich . $gL10n->get('PLG_MEMBERSHIPFEE_DUEDATE');
-    $columnValues = array_merge($columnValues, SollIstProfilfeld($arr, 'Faelligkeitsdatum'));
     $table->addRowByArray($columnValues);
 
     $columnValues = array();
@@ -627,13 +521,6 @@ function check_DB()
         'cat_type' => 'USF',
         'cat_system' => 0
     );
-    $DB_array['SOLL']['TBL_CATEGORIES']['Mitgliedsbeitrag'] = array(
-        'cat_org_id' => $GLOBALS['gCurrentOrgId'],
-        'cat_name' => 'PMB_MEMBERSHIP_FEE',
-        'cat_name_intern' => 'MEMBERSHIP_FEE' . $GLOBALS['gCurrentOrgId'],
-        'cat_type' => 'USF',
-        'cat_system' => 0
-    );
     $DB_array['SOLL']['TBL_CATEGORIES']['Mitgliedschaft'] = array(
         'cat_org_id' => $GLOBALS['gCurrentOrgId'],
         'cat_name' => 'PMB_MEMBERSHIP',
@@ -751,36 +638,6 @@ function check_DB()
         'usf_required_input' => 0,
         'usf_description' => 'Das Beitrittsdatum zum Verein'
     );
-    $DB_array['SOLL']['TBL_USER_FIELDS']['Bezahlt'] = array(
-        'usf_name' => 'PMB_PAID',
-        'usf_name_intern' => 'PAID' . $GLOBALS['gCurrentOrgId'],
-        'usf_type' => 'DATE',
-        'usf_system' => 0,
-        'usf_disabled' => 1,
-        'usf_hidden' => 1,
-        'usf_required_input' => 0,
-        'usf_description' => 'Datumsangabe, ob und wann der Beitrag bezahlt wurde'
-    );
-    $DB_array['SOLL']['TBL_USER_FIELDS']['Beitrag'] = array(
-        'usf_name' => 'PMB_FEE',
-        'usf_name_intern' => 'FEE' . $GLOBALS['gCurrentOrgId'],
-        'usf_type' => 'DECIMAL',
-        'usf_system' => 0,
-        'usf_disabled' => 1,
-        'usf_hidden' => 1,
-        'usf_required_input' => 0,
-        'usf_description' => 'Der errechnete Mitgliedsbeitrag'
-    );
-    $DB_array['SOLL']['TBL_USER_FIELDS']['Beitragstext'] = array(
-        'usf_name' => 'PMB_CONTRIBUTORY_TEXT',
-        'usf_name_intern' => 'CONTRIBUTORY_TEXT' . $GLOBALS['gCurrentOrgId'],
-        'usf_type' => 'TEXT',
-        'usf_system' => 0,
-        'usf_disabled' => 1,
-        'usf_hidden' => 1,
-        'usf_required_input' => 0,
-        'usf_description' => 'Verwendungszweck'
-    );
     $DB_array['SOLL']['TBL_USER_FIELDS']['Mandatsreferenz'] = array(
         'usf_name' => 'PMB_MANDATEID',
         'usf_name_intern' => 'MANDATEID' . $GLOBALS['gCurrentOrgId'],
@@ -795,26 +652,6 @@ function check_DB()
         'usf_name' => 'PMB_MANDATEDATE',
         'usf_name_intern' => 'MANDATEDATE' . $GLOBALS['gCurrentOrgId'],
         'usf_type' => 'DATE',
-        'usf_system' => 0,
-        'usf_disabled' => 1,
-        'usf_hidden' => 1,
-        'usf_required_input' => 0,
-        'usf_description' => ''
-    );
-    $DB_array['SOLL']['TBL_USER_FIELDS']['Faelligkeitsdatum'] = array(
-        'usf_name' => 'PMB_DUEDATE',
-        'usf_name_intern' => 'DUEDATE' . $GLOBALS['gCurrentOrgId'],
-        'usf_type' => 'DATE',
-        'usf_system' => 0,
-        'usf_disabled' => 1,
-        'usf_hidden' => 1,
-        'usf_required_input' => 0,
-        'usf_description' => ''
-    );
-    $DB_array['SOLL']['TBL_USER_FIELDS']['Sequenztyp'] = array(
-        'usf_name' => 'PMB_SEQUENCETYPE',
-        'usf_name_intern' => 'SEQUENCETYPE' . $GLOBALS['gCurrentOrgId'],
-        'usf_type' => 'TEXT',
         'usf_system' => 0,
         'usf_disabled' => 1,
         'usf_hidden' => 1,

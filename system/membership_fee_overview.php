@@ -38,11 +38,12 @@ echo '<h3>'.$gL10n->get('PLG_MEMBERSHIPFEE_MEMBERSHIP_FEE').'</h3>';
 if ($gValidLogin && isUserAuthorized())
 {
     $user = new User($gDb, $gProfileFields, $gCurrentUserId);
-    // ab 6.15.0 Beitrag, Text und Bezahlt aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md); Faelligkeit noch aus dem Profil
+    // ab 7.0.0 Beitrag, Text, Bezahlt und Faelligkeit aus Buchungshistorie und Rechnungen (docs/konzept-ohne-profilfelder.md)
     $mfScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::membership((int) $gCurrentOrgId);
     $mfFee = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_FEE, true);
     $mfText = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_TEXT);
     $mfPaid = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_PAID, true);
+    $mfDue = mf_work_value($mfScope, (int) $gCurrentUserId, \Plugins\MembershipFee\classes\Bookings\CollectionScope::FIELD_DUEDATE, true);
 
     if ($mfFee === '')
     {
@@ -63,9 +64,9 @@ if ($gValidLogin && isUserAuthorized())
         {
             $form->addStaticControl('plg_membership_fee_overview_paid', $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON'), $mfPaid);
         }
-        if (!empty($user->getValue('DUEDATE'.$gCurrentOrgId)))
+        if ($mfDue !== '')
         {
-            $form->addStaticControl('plg_membership_fee_overview_duedate', $gL10n->get('PLG_MEMBERSHIPFEE_DUEDATE'), $user->getValue('DUEDATE'.$gCurrentOrgId));
+            $form->addStaticControl('plg_membership_fee_overview_duedate', $gL10n->get('PLG_MEMBERSHIPFEE_DUEDATE'), $mfDue);
         }
         echo $form->show();
     }

@@ -57,6 +57,58 @@ final class MemberAccount
     }
 
     /**
+     * Naechste Lastschrift eines Mitglieds im gewaehlten Jahr (ab 7.0.0, docs/konzept-ohne-profilfelder.md E1/E4/E10).
+     *
+     * Eingezogen wird nur, was auf einer Lastschrift-Rechnung mit Einzugsdatum steht: Unter den offenen Positionen
+     * zaehlen die, deren Rechnung Zahlart SEPA und ein Einzugsdatum hat. Je Mitglied gibt es einen Posten zum
+     * fruehesten dieser Einzugsdaten mit allen offenen Positionen der Rechnungen zu diesem Datum (alle
+     * Rechnungsnummern im Verwendungszweck). Positionen ohne Rechnung, auf Ueberweisungsrechnungen oder auf
+     * Rechnungen mit spaeterem Einzugsdatum bleiben offen. Betrag 0 oder Gutschrift: keine Lastschrift.
+     *
+     * @param array<int, array<string, mixed>> $positions Positionen eines Mitglieds im Buchungskreis und Jahr
+     * @param array<string, array<string, mixed>> $invoices Rechnungskoepfe nach Rechnungsnummer (mfi_method, mfi_due_date, mfi_sequence_type)
+     * @return array{due: string, sequence: string, amount: float, positions: list<array<string, mixed>>, invoices: list<string>}|null
+     *         sequence = Sequenztyp von Hand an der Rechnung ('' = automatisch)
+     */
+    public static function debit(array $positions, array $invoices): ?array
+    {
+        $byDate = array();
+        foreach (self::withStatus($positions, BookingStore::STATUS_OPEN) as $position) {
+            $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
+            $invoice = $invoices[$invoiceNo] ?? null;
+            if ($invoiceNo === '' || $invoice === null || (string) $invoice['mfi_method'] !== BookingStore::METHOD_SEPA) {
+                continue;
+            }
+            $due = substr((string) ($invoice['mfi_due_date'] ?? ''), 0, 10);
+            if ($due === '') {
+                continue;
+            }
+            $byDate[$due][] = $position;
+        }
+        if (count($byDate) === 0) {
+            return null;
+        }
+        ksort($byDate);
+        $due = (string) array_key_first($byDate);
+        $chosen = $byDate[$due];
+        $amount = self::sum($chosen);
+        if ($amount < 0.005) {
+            return null;
+        }
+        $numbers = array();
+        $sequence = '';
+        foreach ($chosen as $position) {
+            $invoiceNo = (string) $position['mfb_invoice_no'];
+            if (!in_array($invoiceNo, $numbers, true)) {
+                $numbers[] = $invoiceNo;
+                $sequence = $sequence !== '' ? $sequence : (string) ($invoices[$invoiceNo]['mfi_sequence_type'] ?? '');
+            }
+        }
+        sort($numbers);
+        return array('due' => $due, 'sequence' => $sequence, 'amount' => $amount, 'positions' => $chosen, 'invoices' => $numbers);
+    }
+
+    /**
      * Stand eines Mitglieds in einem Jahr (Beitragsanalyse, Beitragszahlungen).
      *
      * @param array<int, array<string, mixed>> $positions

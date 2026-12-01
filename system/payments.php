@@ -141,10 +141,10 @@ elseif ($getMode == 'delete_date')
             {
                 $user->readDataById($userId);
             
-                // ab 6.15.0 bezahlt laut Buchungshistorie (oder noch laut Profil)
-                if (mf_work_value($mfScope, (int) $userId, CollectionScope::FIELD_PAID) !== '' || strlen((string) $user->getValue($mfScope->field(CollectionScope::FIELD_PAID))) > 0)
+                // bezahlt laut Buchungshistorie im gewaehlten Jahr
+                if (mf_work_value($mfScope, (int) $userId, CollectionScope::FIELD_PAID) !== '')
                 {
-                    // Bezahlt-Datum loeschen, eingezogene Positionen zuruecksetzen und Profilfelder wiederherstellen
+                    // Bezahlt-Datum loeschen: eingezogene Positionen zuruecksetzen
                     $notReverted = $bookingService->revertPaid($user);
                     if (count($notReverted) > 0)
                     {
@@ -189,15 +189,17 @@ else
     
     $membersListFields = array_filter($pPreferences->config['columnconfig']['payments_fields']);            //array_filter: löschen leerer Einträge, falls das Setup fehlgeschlagen ist 
 
-    // ab 6.15.0 aus der Buchungshistorie statt aus den Profilfeldern Beitrag/Bezahlt (docs/konzept-ohne-profilfelder.md):
-    // gezeigt werden Mitglieder mit offenen oder exportierten Positionen (alle Jahre) oder mit eingezogenen
-    // Positionen im gewaehlten Jahr; "bezahlt"/"nicht bezahlt" nach dem berechneten Stand (mf_work_values())
+    // aus der Buchungshistorie (docs/konzept-ohne-profilfelder.md), ab 7.0.0 nur das gewaehlte Jahr (E3/E10):
+    // gezeigt werden Mitglieder mit offenen, exportierten oder eingezogenen Positionen des Jahres;
+    // "bezahlt"/"nicht bezahlt" nach dem berechneten Stand (mf_work_values()); Offenes anderer Jahre als Hinweis
     BookingStore::ensureTables();
+    $paymentsYear = (int) mf_selected_year($mfScope);
     $membersListSqlCondition = 'AND mem_usr_id IN (SELECT mfb_usr_id FROM ' . BookingStore::bookingsTable() . '
         WHERE mfb_org_id = ' . (int) $gCurrentOrgId . '
           AND ' . $mfScope->sourceSqlCondition() . '
-          AND (mfb_status IN (\'' . BookingStore::STATUS_OPEN . '\', \'' . BookingStore::STATUS_EXPORTED . '\')'
-        . ($getMembersShow == 3 || $getMembersShow == 4 ? '' : ' OR (mfb_status = \'' . BookingStore::STATUS_COLLECTED . '\' AND mfb_year = ' . (int) mf_selected_year($mfScope) . ')') . ')) ';
+          AND mfb_year = ' . $paymentsYear . '
+          AND mfb_status IN (\'' . BookingStore::STATUS_OPEN . '\', \'' . BookingStore::STATUS_EXPORTED . '\''
+        . ($getMembersShow == 3 || $getMembersShow == 4 ? '' : ', \'' . BookingStore::STATUS_COLLECTED . '\'') . ')) ';
 
     $membersList = list_members($membersListFields, $membersListRols, $membersListSqlCondition);
     if ($getMembersShow == 1 || $getMembersShow == 2) {
@@ -224,8 +226,11 @@ else
         foreach ($membersList as $member => $dummy) {
             $open = 0.0;
             $exported = 0.0;
+            $otherYears = 0.0;
             foreach ($mfScope->filterPositions($openByUser[$member] ?? array()) as $position) {
-                if ($position['mfb_status'] === BookingStore::STATUS_EXPORTED) {
+                if ((int) $position['mfb_year'] !== $paymentsYear) {
+                    $otherYears += (float) $position['mfb_amount'];
+                } elseif ($position['mfb_status'] === BookingStore::STATUS_EXPORTED) {
                     $exported += (float) $position['mfb_amount'];
                 } else {
                     $open += (float) $position['mfb_amount'];
@@ -234,6 +239,7 @@ else
             $paymentInfo[$member] = array(
                 'open' => round($open, 2),
                 'exported' => round($exported, 2),
+                'other_years' => round($otherYears, 2),
                 'paid' => (string) ($extraFields[$member][$mfScope->field(CollectionScope::FIELD_PAID)] ?? ''),
                 'iban' => (string) ($extraFields[$member]['IBAN'] ?? '') !== '' && !isset($overrideUsers[(int) $member])
             );
@@ -484,7 +490,7 @@ else
             }
             $columnValues[] = $content;
 
-            $info = $paymentInfo[$member] ?? array('open' => 0.0, 'exported' => 0.0, 'paid' => '', 'iban' => false);
+            $info = $paymentInfo[$member] ?? array('open' => 0.0, 'exported' => 0.0, 'other_years' => 0.0, 'paid' => '', 'iban' => false);
             $openTotal = $info['open'] + $info['exported'];
             $columnValues[] = array('value' => ($openTotal > 0.004 ? '<strong>' . mf_format_amount($openTotal) . '</strong>' : '&ndash;'), 'order' => $openTotal);
             if ($info['exported'] > 0.004) {
@@ -495,6 +501,10 @@ else
                 $statusText = $gL10n->get('PLG_MEMBERSHIPFEE_PAID') . ' ' . mf_format_date(mf_parse_date($info['paid']) ?: $info['paid']);
             } else {
                 $statusText = '&ndash;';
+            }
+            if ($info['other_years'] > 0.004 || $info['other_years'] < -0.004) {
+                // offen aus anderen Jahren: wird mit diesem Jahr nicht eingezogen (E10), siehe 1.0 Pruefungen
+                $statusText .= '<br/><small class="text-warning">' . $gL10n->get('PLG_MEMBERSHIPFEE_OPEN_OTHER_YEARS', array(mf_format_amount($info['other_years']))) . '</small>';
             }
             $columnValues[] = $statusText;
             $columnValues[] = $info['iban'] ? $gL10n->get('PLG_MEMBERSHIPFEE_PAYMENT_DIRECT_DEBIT') : '<span class="text-warning">' . $gL10n->get('PLG_MEMBERSHIPFEE_PAYMENT_TRANSFER') . '</span>';

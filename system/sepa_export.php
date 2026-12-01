@@ -12,7 +12,7 @@
  * Parameters:
  *
  * Wird von sepa_create.php je zu erzeugender Datei eingebunden ($mfSepaBatch = true): dann kein Download,
- * sondern Rueckgabe; Mitglieder in $mfSepaExclude (usr_id => true) werden nicht aufgenommen.
+ * sondern Rueckgabe. Aufgenommen werden die Lastschriften des gewaehlten Jahres (mf_sepa_debits()).
  *
  * duedatesepatype  :   Array mit Kombinationen von Faelligkeitsdatum und SepaTyp
  *                      - Zeichen 0 bis 9: Faelligkeitsdatum 
@@ -81,21 +81,27 @@ foreach ($_POST['duedatesepatype'] as $dummy => $data)
 	$dueDateArr[$data]['ctrlSum_PmtInf'] = 0;						// Kontrollsumme der Beträge innerhalb eines PmtInf-Blocks
 }
 	
-$members = list_members(array('FIRST_NAME', 'LAST_NAME', $mfScope->field(CollectionScope::FIELD_FEE), $mfScope->field(CollectionScope::FIELD_TEXT), $mfScope->field(CollectionScope::FIELD_PAID), 'STREET', 'CITY', 'DEBTOR', 'DEBTOR_CITY', 'DEBTOR_STREET', 'IBAN', 'ORIG_IBAN', 'BIC', 'BANK', 'ORIG_DEBTOR_AGENT', 'MANDATEID'.$gCurrentOrgId, 'ORIG_MANDATEID'.$gCurrentOrgId, 'MANDATEDATE'.$gCurrentOrgId, $mfScope->field(CollectionScope::FIELD_DUEDATE), $mfScope->field(CollectionScope::FIELD_SEQUENCETYPE)), 0);
+// Lastschriften des gewaehlten Jahres aus den offenen Lastschrift-Rechnungen (ab 7.0.0, mf_sepa_debits()):
+// Betrag, Verwendungszweck, Faelligkeit und Sequenztyp kommen von dort, die Mandats- und Kontodaten aus dem Profil.
+// Ueberweiser und Mitglieder, die zu einem Datum schon in einer Datei stehen, sind dort nicht enthalten.
+$mfDebits = mf_sepa_debits($mfScope);
+if (count($mfDebits) === 0) {
+    $gMessage->show($gL10n->get('PLG_MEMBERSHIPFEE_SEPA_EXPORT_NO_DATA'));
+}
+$members = list_members(array('FIRST_NAME', 'LAST_NAME', 'STREET', 'CITY', 'DEBTOR', 'DEBTOR_CITY', 'DEBTOR_STREET', 'IBAN', 'ORIG_IBAN', 'BIC', 'BANK', 'ORIG_DEBTOR_AGENT', 'MANDATEID'.$gCurrentOrgId, 'ORIG_MANDATEID'.$gCurrentOrgId, 'MANDATEDATE'.$gCurrentOrgId), 2, 'AND mem_usr_id IN (' . implode(',', array_map('intval', array_keys($mfDebits))) . ')');
 		
-// per "Verschieben" auf Ueberweisung gestellte Mitglieder gehoeren nicht in die SEPA-Datei (2.0/2.1)
-$mfTransferExclude = mf_paymethod_override_users($mfScope);
 
 //alle Mitglieder durchlaufen und das Array $zpflgt befuellen
 foreach ($members as $member => $memberdata)
 {
-	$dueDateMember = $memberdata[$mfScope->field(CollectionScope::FIELD_DUEDATE)];
-	$sequenceTypeMember = (empty($memberdata[$mfScope->field(CollectionScope::FIELD_SEQUENCETYPE)])) ? 'FRST' : $memberdata[$mfScope->field(CollectionScope::FIELD_SEQUENCETYPE)];
+	$debit = $mfDebits[(int) $member] ?? null;
+	if ($debit === null) {
+	    continue;
+	}
+	$dueDateMember = $debit['due'];
+	$sequenceTypeMember = in_array($debit['sequence'], array('RCUR', 'FNAL', 'OOFF'), true) ? $debit['sequence'] : 'FRST';
 	
-    if  (!empty($memberdata[$mfScope->field(CollectionScope::FIELD_FEE)])
-        && empty($memberdata[$mfScope->field(CollectionScope::FIELD_PAID)])
-        && !empty($memberdata['IBAN'])
-        && in_array($dueDateMember . $sequenceTypeMember, $_POST['duedatesepatype']) && !isset($mfSepaExclude[(int) $member]) && !isset($mfTransferExclude[(int) $member]) )
+    if (in_array($dueDateMember . $sequenceTypeMember, $_POST['duedatesepatype'], true))
     {
         $zpflgt[$member]['duedate'] = '';
         $zpflgt[$member]['sequencetype'] = '';
@@ -146,14 +152,11 @@ foreach ($members as $member => $memberdata)
         $zpflgt[$member]['mandat_id'] = $members[$member]['MANDATEID'.$gCurrentOrgId];                                     // Mandats-ID
         $zpflgt[$member]['mandat_datum'] = $members[$member]['MANDATEDATE'.$gCurrentOrgId];                                // Mandats-Datum
 
-       	$fee = str_replace(',', '.', $members[$member][$mfScope->field(CollectionScope::FIELD_FEE)]);
-       	if (strpos($fee, '.') !== false)
-       	{
-       		$fee = substr($fee, 0, strpos($fee, '.') +3);
-       	}
+       	$fee = number_format((float) $debit['amount'], 2, '.', '');
        	
         $zpflgt[$member]['betrag'] = $fee;                                               															  // Amount of money
-        $zpflgt[$member]['text'] = substr(replace_sepadaten(mf_sepa_invoice_prefix((int) $member, $mfScope) . $members[$member][$mfScope->field(CollectionScope::FIELD_TEXT)]), 0, 140);   // Description of the transaction ("Verwendungszweck").
+        $zpflgt[$member]['text'] = substr(replace_sepadaten((count($debit['invoices']) === 1 ? 'Rechnung ' : 'Rechnungen ') . implode(', ', $debit['invoices']) . ' ' . $debit['text']), 0, 140);   // Description of the transaction ("Verwendungszweck").
+        $zpflgt[$member]['position_ids'] = array_map(static fn (array $position): int => (int) $position['mfb_id'], $debit['positions']);   // genau diese Positionen werden exportiert
         $zpflgt[$member]['orig_mandat_id'] = $members[$member]['ORIG_MANDATEID'.$gCurrentOrgId];                           // urspruengliche Mandats-ID
         $zpflgt[$member]['orig_iban'] = strtoupper(str_replace(' ', '', $members[$member]['ORIG_IBAN']));                                             // urspruengliche IBAN
         $zpflgt[$member]['orig_dbtr_agent'] = $members[$member]['ORIG_DEBTOR_AGENT'];                                                                 // urspruengliches Kreditinstitut, nur "SMNDA" moeglich

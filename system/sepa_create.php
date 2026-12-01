@@ -8,9 +8,9 @@
  * Faelligkeitsdatums in einer Datei (je Sequenztyp ein PmtInf-Block), sonst gibt es je
  * Faelligkeitsdatum und Sequenztyp eine eigene Datei.
  *
- * Mitglieder, deren Lastschrift zu diesem Faelligkeitsdatum schon in einer Datei steht (exportierte,
- * keine offenen Positionen), werden nicht erneut aufgenommen. Die Dateien werden nicht direkt
- * heruntergeladen; danach geht es zur Einzugsuebersicht.
+ * Ab 7.0.0 nur Lastschriften des gewaehlten Beitrags- bzw. Leistungsjahres aus den offenen Lastschrift-Rechnungen
+ * (mf_sepa_debits()); was schon in einer Datei steht, ist nicht mehr offen und kommt nicht erneut hinein.
+ * Die Dateien werden nicht direkt heruntergeladen; danach geht es zur Einzugsuebersicht.
  *
  * Die eigentliche Datei erzeugt sepa_export_pain.008.001.08.php bzw. sepa_export.php (je nach
  * eingestelltem Format), die hier je Datei eingebunden werden.
@@ -22,9 +22,7 @@
  */
 use Admidio\Infrastructure\Exception;
 use Admidio\Infrastructure\Utils\SecurityUtils;
-use Plugins\MembershipFee\classes\Bookings\BookingStore;
 use Plugins\MembershipFee\classes\Config\ConfigTable;
-use Plugins\MembershipFee\classes\Bookings\CollectionScope;
 
 require_once (__DIR__ . '/common_function.php');
 
@@ -47,37 +45,17 @@ $combineSequenceTypes = isset($_POST['combine_sequence_types']) && (string) $_PO
 $pPreferences->config['SEPA']['combine_sequence_types'] = $combineSequenceTypes ? 1 : 0;
 $pPreferences->save();
 
-// Kandidaten wie im Formular: Faelligkeit, Beitrag, nicht bezahlt, IBAN
-$members = list_members(array(
-    $mfScope->field(CollectionScope::FIELD_DUEDATE),
-    $mfScope->field(CollectionScope::FIELD_SEQUENCETYPE),
-    $mfScope->field(CollectionScope::FIELD_FEE),
-    $mfScope->field(CollectionScope::FIELD_PAID),
-    'IBAN'
-), 0);
-
+// Lastschriften des gewaehlten Jahres wie im Formular (ab 7.0.0 aus den Rechnungen, mf_sepa_debits()); wer zu einem
+// Datum schon in einer Datei steht, hat dafuer keine offenen Positionen mehr und fehlt hier
 $candidates = array();   // usr_id => array(duedate, sequencetype)
-foreach ($members as $usrId => $memberdata) {
-    if (! empty($memberdata[$mfScope->field(CollectionScope::FIELD_DUEDATE)]) && ! empty($memberdata[$mfScope->field(CollectionScope::FIELD_FEE)])
-        && empty($memberdata[$mfScope->field(CollectionScope::FIELD_PAID)]) && ! empty($memberdata['IBAN'])) {
-        $sequenceType = empty($memberdata[$mfScope->field(CollectionScope::FIELD_SEQUENCETYPE)]) ? 'FRST' : (string) $memberdata[$mfScope->field(CollectionScope::FIELD_SEQUENCETYPE)];
-        $candidates[(int) $usrId] = array((string) $memberdata[$mfScope->field(CollectionScope::FIELD_DUEDATE)], $sequenceType);
-    }
+foreach (mf_sepa_debits($mfScope) as $usrId => $debit) {
+    $candidates[(int) $usrId] = array($debit['due'], in_array($debit['sequence'], array('RCUR', 'FNAL', 'OOFF'), true) ? $debit['sequence'] : 'FRST');
 }
-unset($members);
-
-// schon in einer Datei: exportierte Positionen zu diesem Faelligkeitsdatum und keine offenen Positionen
-$mfSepaExclude = mf_sepa_already_exported($mfScope, array_map(static function (array $candidate): string {
-    return $candidate[0];
-}, $candidates));
 
 // Dateien zusammenstellen: je Faelligkeitsdatum (und ggf. Sequenztyp) eine Liste "DatumTyp"
 $typeOrder = array('FRST' => 1, 'RCUR' => 2, 'OOFF' => 3, 'FNAL' => 4);
 $byDate = array();
 foreach ($candidates as $usrId => $candidate) {
-    if (isset($mfSepaExclude[$usrId])) {
-        continue;
-    }
     $byDate[$candidate[0]][$candidate[1]] = true;
 }
 ksort($byDate);
@@ -100,7 +78,7 @@ foreach ($byDate as $dueDate => $types) {
 
 if (count($exportGroups) === 0) {
     $gMessage->setForwardUrl(SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/runs.php'));
-    $gMessage->show('Es gibt keine neuen Lastschriften: Alle Mitglieder mit Fälligkeitsdatum stehen bereits in einer SEPA-Datei (siehe Einzugsübersicht).');
+    $gMessage->show('Es gibt keine neuen Lastschriften für ' . mf_selected_year($mfScope) . ': Alle Lastschrift-Rechnungen mit Einzugsdatum stehen bereits in einer SEPA-Datei (siehe Einzugsübersicht).');
     // => EXIT
 }
 
@@ -119,7 +97,6 @@ $lines = array();
 foreach ($mfSepaCreated as $created) {
     $lines[] = $created['file'] . ' (' . $created['count'] . ' Lastschriften, ' . number_format((float) $created['amount'], 2, ',', '.') . ' €)';
 }
-$_SESSION['pMembershipFee']['booking_message'] = count($mfSepaCreated) . ' SEPA-Datei(en) erzeugt: ' . implode('; ', $lines)
-    . (count($mfSepaExclude) > 0 ? '. ' . count($mfSepaExclude) . ' Mitglieder standen bereits in einer Datei und wurden nicht erneut aufgenommen.' : '.');
+$_SESSION['pMembershipFee']['booking_message'] = count($mfSepaCreated) . ' SEPA-Datei(en) für ' . mf_selected_year($mfScope) . ' erzeugt: ' . implode('; ', $lines) . '.';
 
 admRedirect(SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/runs.php'));

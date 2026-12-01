@@ -91,22 +91,23 @@ class InvoiceService
     /**
      * Rechnungen fuer die angegebenen Mitglieder anlegen (idempotent: Positionen mit Nummer werden uebersprungen).
      *
-     * Lastschrift-Zahler ohne Faelligkeit erhalten dabei $debitDate als Faelligkeit (mit Sequenztyp); ohne
-     * $debitDate werden sie uebersprungen (Grund "duedate"). Vorhandene Faelligkeiten bleiben unveraendert.
+     * Ab 7.0.0 steht das Einzugsdatum nur an der Rechnung (docs/konzept-ohne-profilfelder.md E1): Lastschrift-Rechnungen
+     * erhalten $debitDate als Einzugsdatum und den Sequenztyp, wenn er von Hand gewaehlt wurde (FRST/RCUR/FNAL/OOFF;
+     * AUTO = leer, dann berechnet). Ohne $debitDate werden Lastschrift-Rechnungen uebersprungen (Grund "duedate"),
+     * denn ohne Einzugsdatum kaeme die Rechnung in keinen Einzug.
      *
      * @param array<int, int> $usrIds
      * @param string $today Rechnungsdatum (Y-m-d, Vereinszeitzone)
-     * @param string $debitDate Einzugsdatum (Y-m-d, vom Aufrufer geprueft) fuer Lastschrift-Zahler ohne Faelligkeit, '' = keins
+     * @param string $debitDate Einzugsdatum (Y-m-d, vom Aufrufer geprueft) fuer Lastschrift-Rechnungen, '' = keins
      * @param string $sequenceType Sequenztyp dazu (siehe SEQUENCE_TYPES)
      * @param string $transferDue Zahlungsziel (Y-m-d) fuer Ueberweiser, '' = Rechnungsdatum + Zahlungsziel aus den Einstellungen
-     * @param bool $overwriteDue vorhandene Faelligkeiten der Lastschrift-Zahler durch $debitDate ersetzen
+     * @param bool $overwriteDue ohne Bedeutung seit 7.0.0 (frueher: Faelligkeit im Profil ueberschreiben); jede neue
+     *                           Lastschrift-Rechnung bekommt $debitDate
      * @return array{created: array<int, array{usr_id:int, invoice_no:string, amount:float, warnings:array<int,string>, pdf_error:string}>,
      *               skipped: array<int, array{usr_id:int, year:int, reason:string}>}
      */
     public function create(array $usrIds, string $today, string $debitDate = '', string $sequenceType = 'AUTO', string $transferDue = '', bool $overwriteDue = false): array
     {
-        global $gDb;
-
         InvoiceStore::ensureTable();
         $created = array();
         $skipped = array();
@@ -115,7 +116,7 @@ class InvoiceService
         }
         $positionsByUser = BookingStore::getByUsers($usrIds, array(BookingStore::STATUS_OPEN));
         $pdfAvailable = PdfBridge::isAvailable();
-        $autoTypes = ($debitDate !== '' && $sequenceType === 'AUTO') ? mf_auto_sequence_types($usrIds) : array();
+        $manualSequence = in_array($sequenceType, array('FRST', 'RCUR', 'FNAL', 'OOFF'), true) ? $sequenceType : '';
 
         foreach ($usrIds as $usrId) {
             $usrId = (int) $usrId;
@@ -125,28 +126,20 @@ class InvoiceService
             }
             $data = $this->userData($usrId);
 
-            // Lastschrift: Einzugsdatum von der Seite setzen (ohne Faelligkeit immer, vorhandene nur mit $overwriteDue)
-            if ($this->hasValidSepaEntry($plan, $data, $usrId)) {
-                if ($data['due_date'] === '' && $debitDate === '') {
-                    foreach ($plan as $entry) {
-                        $skipped[] = array('usr_id' => $usrId, 'year' => $entry['year'], 'reason' => 'duedate');
-                    }
-                    continue;
-                }
-                if ($debitDate !== '' && ($data['due_date'] === '' || $overwriteDue)) {
-                    $this->setDueDate($usrId, $debitDate, $sequenceType === 'AUTO' ? ($autoTypes[$usrId] ?? 'FRST') : $sequenceType);
-                    $data['due_date'] = $debitDate;
-                    $data['warnings'] = array_values(array_diff($data['warnings'], array('duedate')));
-                }
-            }
-
             foreach ($plan as $entry) {
                 if ($entry['error'] !== '') {
                     $skipped[] = array('usr_id' => $usrId, 'year' => $entry['year'], 'reason' => $entry['error']);
                     continue;
                 }
                 $entryData = $this->entryData($data, $usrId, $entry['year']);
-                if ($entryData['method'] === InvoicePlanner::METHOD_MANUAL && $transferDue !== '') {
+                if ($entryData['method'] === InvoicePlanner::METHOD_SEPA) {
+                    if ($debitDate === '') {
+                        $skipped[] = array('usr_id' => $usrId, 'year' => $entry['year'], 'reason' => 'duedate');
+                        continue;
+                    }
+                    $entryData['due_date'] = $debitDate;
+                    $entryData['sequence_type'] = $manualSequence;
+                } elseif ($transferDue !== '') {
                     $entryData['due_date'] = $transferDue;     // Zahlungsziel von der Seite
                 }
                 $invoiceNo = $this->createOne($usrId, $entry, $entryData, $today);
@@ -156,7 +149,7 @@ class InvoiceService
                 }
                 // PDF erzeugen, wenn die Bibliothek verfuegbar ist; die Rechnung bleibt auch ohne PDF gueltig
                 $pdfError = $pdfAvailable ? $this->createPdf($invoiceNo) : '';
-                $created[] = array('usr_id' => $usrId, 'invoice_no' => $invoiceNo, 'amount' => $entry['amount'], 'warnings' => $this->entryData($data, $usrId, $entry['year'])['warnings'], 'pdf_error' => $pdfError);
+                $created[] = array('usr_id' => $usrId, 'invoice_no' => $invoiceNo, 'amount' => $entry['amount'], 'warnings' => $entryData['warnings'], 'pdf_error' => $pdfError);
             }
         }
         return array('created' => $created, 'skipped' => $skipped);
@@ -199,7 +192,7 @@ class InvoiceService
      * Eine Rechnung in einer Transaktion anlegen.
      *
      * @param array{year:int, position_ids:array<int,int>, amount:float, error:string} $entry
-     * @param array{method:string, due_date:string, mandate_id:string, iban_masked:string, warnings:array<int,string>} $data
+     * @param array{method:string, due_date:string, mandate_id:string, iban_masked:string, warnings:array<int,string>, sequence_type?:string} $data
      * @return string|null Rechnungsnummer, oder null, wenn sich die Positionen inzwischen geaendert haben
      */
     private function createOne(int $usrId, array $entry, array $data, string $today): ?string
@@ -222,7 +215,8 @@ class InvoiceService
                 'mfi_amount' => $entry['amount'],
                 'mfi_method' => $data['method'],
                 'mfi_mandate_id' => $data['method'] === InvoicePlanner::METHOD_SEPA ? $data['mandate_id'] : '',
-                'mfi_iban_masked' => $data['method'] === InvoicePlanner::METHOD_SEPA ? $data['iban_masked'] : ''
+                'mfi_iban_masked' => $data['method'] === InvoicePlanner::METHOD_SEPA ? $data['iban_masked'] : '',
+                'mfi_sequence_type' => $data['method'] === InvoicePlanner::METHOD_SEPA ? (string) ($data['sequence_type'] ?? '') : ''
             ));
             if ($id === null) {
                 // Nummer gleichzeitig vergeben: neu lesen und erneut versuchen
@@ -238,22 +232,6 @@ class InvoiceService
             return $invoiceNo;
         }
         throw new \RuntimeException('Rechnungsnummer konnte nicht vergeben werden (' . $entry['year'] . ', ' . $kind . ').');
-    }
-
-    /**
-     * Gibt es im Plan ein abrechenbares Beitragsjahr, das per Lastschrift bezahlt wird?
-     *
-     * @param array<int, array{year:int, error:string}> $plan
-     * @param array{method:string} $data
-     */
-    private function hasValidSepaEntry(array $plan, array $data, int $usrId): bool
-    {
-        foreach ($plan as $entry) {
-            if ($entry['error'] === '' && $this->entryData($data, $usrId, $entry['year'])['method'] === InvoicePlanner::METHOD_SEPA) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -278,20 +256,8 @@ class InvoiceService
     }
 
     /**
-     * Faelligkeit und Sequenztyp im Profil des Mitglieds setzen (Felder des Buchungskreises).
-     */
-    private function setDueDate(int $usrId, string $dueDate, string $sequenceType): void
-    {
-        global $gDb, $gProfileFields;
-
-        $user = new User($gDb, $gProfileFields, $usrId);
-        $user->setValue($this->scope->field(CollectionScope::FIELD_DUEDATE), $dueDate);
-        $user->setValue($this->scope->field(CollectionScope::FIELD_SEQUENCETYPE), $sequenceType);
-        $user->save();
-    }
-
-    /**
-     * Zahlart, Faelligkeit und Hinweise eines Mitglieds.
+     * Zahlart und Hinweise eines Mitglieds. Das Einzugsdatum kommt ab 7.0.0 nicht mehr aus dem Profil, sondern von der
+     * Seite (create(): $debitDate) und steht dann an der Rechnung.
      *
      * @return array{method:string, due_date:string, mandate_id:string, iban_masked:string, warnings:array<int,string>}
      */
@@ -303,20 +269,16 @@ class InvoiceService
         $iban = (string) $user->getValue('IBAN');
         $mandateId = (string) $user->getValue('MANDATEID' . (int) $gCurrentOrgId);
         $method = InvoicePlanner::method($iban, $mandateId);
-        $dueDate = (string) $user->getValue($this->scope->field(CollectionScope::FIELD_DUEDATE), 'Y-m-d');
 
         $warnings = array();
         // Anschrift wie im Rechnungs-Export (bill_export.php): Strasse, PLZ und Ort des Mitglieds
         if (trim((string) $user->getValue('STREET')) === '' || trim((string) $user->getValue('CITY')) === '') {
             $warnings[] = 'address';
         }
-        if ($method === InvoicePlanner::METHOD_SEPA && $dueDate === '') {
-            $warnings[] = 'duedate';
-        }
 
         return array(
             'method' => $method,
-            'due_date' => $dueDate,
+            'due_date' => '',
             'mandate_id' => $mandateId,
             'iban_masked' => InvoicePlanner::maskIban($iban),
             'warnings' => $warnings

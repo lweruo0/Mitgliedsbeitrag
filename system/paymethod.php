@@ -17,7 +17,7 @@
  * usr_id         : Mitglied
  * year           : Beitragsjahr
  * target         : MAN (nach Ueberweisung) | SEPA (nach SEPA-Einzug)
- * debit_date     : Einzugsdatum (Y-m-d), nur noetig nach SEPA mit offener Rechnung und ohne Faelligkeit
+ * debit_date     : Einzugsdatum (Y-m-d) fuer die Rechnung, noetig nach SEPA mit offener Rechnung
  * sequencetype   : Sequenztyp dazu (AUTO, FRST, RCUR, FNAL, OOFF)
  * collection     : Buchungskreis (GET, siehe mf_collection_scope())
  ***********************************************************************************************
@@ -69,9 +69,6 @@ try {
     if ($target === InvoicePlanner::METHOD_SEPA && $autoMethod !== InvoicePlanner::METHOD_SEPA) {
         throw new \RuntimeException($gL10n->get('PLG_MEMBERSHIPFEE_PAYMETHOD_NO_MANDATE'));
     }
-    $dueField = $mfScope->field(CollectionScope::FIELD_DUEDATE);
-    $profileDueDate = (string) $user->getValue($dueField, 'Y-m-d');
-
     // offene Rechnungen dieses Jahres (Nummer bleibt); im Einzug: nicht verschiebbar
     $invoices = array();
     foreach (InvoiceStore::search(array('kind' => $kind, 'usr_ids' => array($usrId))) as $invoice) {
@@ -86,9 +83,9 @@ try {
         }
     }
 
-    // nach SEPA mit offener Rechnung braucht die Rechnung einen Einzugstag
+    // nach SEPA mit offener Rechnung braucht die Rechnung einen Einzugstag (ab 7.0.0 nur an der Rechnung)
     $debitDate = '';
-    if ($target === InvoicePlanner::METHOD_SEPA && count($invoices) > 0 && $profileDueDate === '') {
+    if ($target === InvoicePlanner::METHOD_SEPA && count($invoices) > 0) {
         $debitDate = (string) ($_POST['debit_date'] ?? '');
         if ($debitDate === '') {
             echo json_encode(array('ok' => false, 'need_date' => true,
@@ -109,31 +106,15 @@ try {
     // nur die Abweichung (Ueberweisung) wird gespeichert; zurueck nach SEPA = wieder Zahlart aus dem Profil
     PaymentMethodStore::set($usrId, $year, $kind, $target === InvoicePlanner::METHOD_MANUAL ? InvoicePlanner::METHOD_MANUAL : null);
 
-    if ($target === InvoicePlanner::METHOD_MANUAL) {
-        // ohne Faelligkeit kommt das Mitglied weder in die Vorabinformation noch in die SEPA-Datei
-        if ($profileDueDate !== '') {
-            $user->setValue($dueField, '');
-            $user->save();
-        }
-    } elseif ($debitDate !== '') {
-        $sequenceType = (string) ($_POST['sequencetype'] ?? 'AUTO');
-        if (!in_array($sequenceType, InvoiceService::SEQUENCE_TYPES, true)) {
-            $sequenceType = 'AUTO';
-        }
-        if ($sequenceType === 'AUTO') {
-            $sequenceType = mf_auto_sequence_types(array($usrId))[$usrId] ?? 'FRST';
-        }
-        $user->setValue($dueField, $debitDate);
-        $user->setValue($mfScope->field(CollectionScope::FIELD_SEQUENCETYPE), $sequenceType);
-        $user->save();
-        $profileDueDate = $debitDate;
-    }
+    // Sequenztyp von Hand an der Rechnung, AUTO = leer (berechnet)
+    $sequenceType = (string) ($_POST['sequencetype'] ?? 'AUTO');
+    $sequenceType = in_array($sequenceType, array('FRST', 'RCUR', 'FNAL', 'OOFF'), true) ? $sequenceType : '';
 
     foreach ($invoices as $invoice) {
         InvoiceStore::update((string) $invoice['mfi_invoice_no'], $target === InvoicePlanner::METHOD_SEPA
             ? array('mfi_method' => InvoicePlanner::METHOD_SEPA, 'mfi_mandate_id' => $mandateId,
-                'mfi_iban_masked' => InvoicePlanner::maskIban($iban), 'mfi_due_date' => $profileDueDate)
-            : array('mfi_method' => InvoicePlanner::METHOD_MANUAL, 'mfi_mandate_id' => '', 'mfi_iban_masked' => '',
+                'mfi_iban_masked' => InvoicePlanner::maskIban($iban), 'mfi_due_date' => $debitDate, 'mfi_sequence_type' => $sequenceType)
+            : array('mfi_method' => InvoicePlanner::METHOD_MANUAL, 'mfi_mandate_id' => '', 'mfi_iban_masked' => '', 'mfi_sequence_type' => '',
                 'mfi_due_date' => InvoicePlanner::dueDate(InvoicePlanner::METHOD_MANUAL, '', DATE_NOW, $invoiceService->getTermDays())));
     }
     $gDb->endTransaction();

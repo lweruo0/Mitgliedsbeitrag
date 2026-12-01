@@ -7,8 +7,10 @@
  *  - "mf" Mitgliedsbeitrag (Beitragsrollen, Individualbeitraege, manuelle Positionen)
  *  - "ad" Arbeitsdienst (Ersatzbeitrag fuer fehlende Arbeitsstunden)
  *
- * Jeder Buchungskreis hat eigene Arbeitsfelder im Profil (Beitrag, Text, Faelligkeit, Sequenztyp,
- * Bezahlt), eigene Positionsquellen und eigene SEPA-Dateien (Praefix der Nachrichten-ID).
+ * Jeder Buchungskreis hat eigene berechnete Spalten (Beitrag, Text, Faelligkeit, Sequenztyp, Bezahlt), eigene
+ * Positionsquellen und eigene SEPA-Dateien (Praefix der Nachrichten-ID). Die Spaltennamen sind die Namen der
+ * frueheren Profilfelder (bis 6.x); ab 7.0.0 gibt es diese Felder nicht mehr, list_members() liefert die Werte unter
+ * denselben Schluesseln aus Buchungshistorie und Rechnungen (docs/konzept-ohne-profilfelder.md).
  * Die Klasse greift nicht auf die Datenbank zu.
  *
  * @copyright The Admidio Team
@@ -30,7 +32,7 @@ final class CollectionScope
     public const SOURCE_WORK = 'ad';
     public const SOURCE_WORK_MANUAL = 'ad_manuell';
 
-    /** logische Namen der Arbeitsfelder */
+    /** logische Namen der berechneten Spalten (frueher Arbeitsfelder im Profil) */
     public const FIELD_FEE = 'FEE';
     public const FIELD_TEXT = 'TEXT';
     public const FIELD_DUEDATE = 'DUEDATE';
@@ -127,7 +129,7 @@ final class CollectionScope
     }
 
     /**
-     * Interner Name (usf_name_intern) eines Arbeitsfelds.
+     * Schluessel einer berechneten Spalte in list_members() (= usf_name_intern des frueheren Profilfelds).
      */
     public function field(string $name): string
     {

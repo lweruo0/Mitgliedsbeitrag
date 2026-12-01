@@ -5,11 +5,12 @@
  *
  * Kategorie "Arbeitsdienst" (cat_name_intern WORK_SERVICE<org>) mit
  *  - ADTARGET<org>       Sollstunden Arbeitsdienst (fuer das Mitglied im eigenen Profil sichtbar)
- *  - ADFEE<org>, ADTEXT<org>, ADDUEDATE<org>, ADSEQUENCETYPE<org>, ADPAID<org>
- *                        Arbeitsfelder des Buchungskreises Arbeitsdienst (siehe CollectionScope::work())
  *
- * Alle Felder sind nur von berechtigten Benutzern aenderbar (usf_disabled) und fuer andere Mitglieder
- * nicht sichtbar (usf_hidden), wie die Arbeitsfelder des Mitgliedsbeitrags.
+ * Die frueheren Arbeitsfelder ADFEE<org>, ADTEXT<org>, ADDUEDATE<org>, ADSEQUENCETYPE<org>, ADPAID<org> werden ab
+ * 7.0.0 nicht mehr angelegt; Beitrag, Text, Faelligkeit, Sequenztyp und Bezahlt werden aus Buchungshistorie und
+ * Rechnungen berechnet (docs/konzept-ohne-profilfelder.md). Die Umstellung (migration.php) loescht vorhandene Felder.
+ *
+ * Das Feld ist nur von berechtigten Benutzern aenderbar (usf_disabled) und fuer andere Mitglieder nicht sichtbar (usf_hidden).
  *
  * @copyright The Admidio Team
  * @see https://www.admidio.org/
@@ -39,13 +40,18 @@ class WorkProfileFields
     public static function definitions(int $orgId): array
     {
         return array(
-            'ADTARGET' . $orgId => array('name' => 'Sollstunden Arbeitsdienst', 'type' => 'DECIMAL', 'description' => 'Arbeitsdienst-Stunden, die im Leistungsjahr zu leisten sind (wird mit „Sollstunden abgleichen“ gesetzt).'),
-            'ADFEE' . $orgId => array('name' => 'Ersatzbeitrag Arbeitsdienst', 'type' => 'DECIMAL', 'description' => ''),
-            'ADTEXT' . $orgId => array('name' => 'Text Ersatzbeitrag Arbeitsdienst', 'type' => 'TEXT', 'description' => ''),
-            'ADDUEDATE' . $orgId => array('name' => 'Fälligkeit Arbeitsdienst', 'type' => 'DATE', 'description' => ''),
-            'ADSEQUENCETYPE' . $orgId => array('name' => 'Sequenztyp Arbeitsdienst', 'type' => 'TEXT', 'description' => ''),
-            'ADPAID' . $orgId => array('name' => 'Bezahlt Arbeitsdienst', 'type' => 'DATE', 'description' => '')
+            'ADTARGET' . $orgId => array('name' => 'Sollstunden Arbeitsdienst', 'type' => 'DECIMAL', 'description' => 'Arbeitsdienst-Stunden, die im Leistungsjahr zu leisten sind (wird mit „Sollstunden abgleichen“ gesetzt).')
         );
+    }
+
+    /**
+     * Fruehere Arbeitsfelder des Arbeitsdienstes (bis 6.x), die ab 7.0.0 entfallen.
+     *
+     * @return array<int, string>
+     */
+    public static function legacyFields(int $orgId): array
+    {
+        return array('ADFEE' . $orgId, 'ADTEXT' . $orgId, 'ADDUEDATE' . $orgId, 'ADSEQUENCETYPE' . $orgId, 'ADPAID' . $orgId);
     }
 
     /**
@@ -107,14 +113,14 @@ class WorkProfileFields
     }
 
     /**
-     * @return array<int, string> vorhandene Felder (fuer die Deinstallation)
+     * @return array<int, string> vorhandene Felder einschliesslich der frueheren Arbeitsfelder (fuer die Deinstallation)
      */
     public static function existingFields(int $orgId): array
     {
         global $gDb;
 
         $fields = array();
-        foreach (array_keys(self::definitions($orgId)) as $nameIntern) {
+        foreach (array_merge(array_keys(self::definitions($orgId)), self::legacyFields($orgId)) as $nameIntern) {
             if ($gDb->queryPrepared('SELECT usf_id FROM ' . TBL_USER_FIELDS . ' WHERE usf_name_intern = ?', array($nameIntern))->fetchColumn()) {
                 $fields[] = $nameIntern;
             }

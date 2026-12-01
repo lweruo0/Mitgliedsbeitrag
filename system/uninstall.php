@@ -174,7 +174,7 @@ try {
             $fieldArray[] = 'ACCESSION' . $gCurrentOrgId;
             $fieldArray[] = 'BANK';
             $fieldArray[] = 'BIC';
-            $fieldArray[] = 'CONTRIBUTORY_TEXT' . $gCurrentOrgId;
+            $fieldArray[] = 'CONTRIBUTORY_TEXT' . $gCurrentOrgId;   // bis 6.x (Arbeitsfeld)
             $fieldArray[] = 'DEBTOR';
             $fieldArray[] = 'DEBTOR_CITY';
             $fieldArray[] = 'DEBTOR_EMAIL';
@@ -196,16 +196,20 @@ try {
                 $fieldArray[] = $workField;
             }
 
-            $profileField = new ProfileField($gDb);
             $category = new Category($gDb);
 
             foreach ($fieldArray as $fieldName) {
                 $result_profileField = false;
                 $catId = '';
 
+                // fruehere Arbeitsfelder gibt es ab 7.0.0 nach der Umstellung nicht mehr
+                $profileField = new ProfileField($gDb);
                 $profileField->readDataByColumns(array(
                     'usf_name_intern' => $fieldName
                 ));
+                if ((int) $profileField->getValue('usf_id') === 0) {
+                    continue;
+                }
 
                 $catId = $profileField->getValue('usf_cat_id');
                 $category->readDataById((int) $catId);

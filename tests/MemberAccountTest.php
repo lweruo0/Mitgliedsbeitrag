@@ -108,4 +108,68 @@ final class MemberAccountTest extends TestCase
         self::assertNull(MemberAccount::parseAmount(''));
         self::assertNull(MemberAccount::parseAmount('abc'));
     }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function invoiced(int $id, float $amount, string $status, string $invoiceNo): array
+    {
+        return array_merge(self::position(2027, $amount, $status), array('mfb_id' => $id, 'mfb_invoice_no' => $invoiceNo));
+    }
+
+    public function testDebitTakesOpenPositionsOfDirectDebitInvoicesWithTheEarliestDate(): void
+    {
+        $invoices = array(
+            '2027-B-0002' => array('mfi_method' => 'SEPA', 'mfi_due_date' => '2027-03-01', 'mfi_sequence_type' => null),
+            '2027-B-0001' => array('mfi_method' => 'SEPA', 'mfi_due_date' => '2027-02-01', 'mfi_sequence_type' => 'FNAL'),
+            '2027-B-0003' => array('mfi_method' => 'SEPA', 'mfi_due_date' => '2027-02-01', 'mfi_sequence_type' => ''),
+            '2027-B-0004' => array('mfi_method' => 'MAN', 'mfi_due_date' => '2027-01-15', 'mfi_sequence_type' => '')
+        );
+        $debit = MemberAccount::debit(array(
+            self::invoiced(1, 60.0, BookingStore::STATUS_OPEN, '2027-B-0003'),
+            self::invoiced(2, 20.0, BookingStore::STATUS_OPEN, '2027-B-0001'),
+            self::invoiced(3, 15.0, BookingStore::STATUS_OPEN, '2027-B-0002'),      // spaeteres Einzugsdatum
+            self::invoiced(4, 99.0, BookingStore::STATUS_OPEN, '2027-B-0004'),      // Ueberweisung
+            self::invoiced(5, 7.0, BookingStore::STATUS_OPEN, ''),                  // noch keine Rechnung
+            self::invoiced(6, 30.0, BookingStore::STATUS_COLLECTED, '2027-B-0001'),
+            self::invoiced(7, 10.0, BookingStore::STATUS_CANCELLED, '2027-B-0001')
+        ), $invoices);
+
+        self::assertNotNull($debit);
+        self::assertSame('2027-02-01', $debit['due']);
+        self::assertSame(80.0, $debit['amount']);
+        self::assertSame(array('2027-B-0001', '2027-B-0003'), $debit['invoices']);
+        self::assertSame(array(1, 2), array_map(static fn (array $position): int => $position['mfb_id'], $debit['positions']));
+        self::assertSame('FNAL', $debit['sequence']);
+    }
+
+    public function testNoDebitWithoutDirectDebitInvoiceOrDate(): void
+    {
+        $invoices = array(
+            '2027-B-0001' => array('mfi_method' => 'SEPA', 'mfi_due_date' => null, 'mfi_sequence_type' => null),
+            '2027-B-0002' => array('mfi_method' => 'MAN', 'mfi_due_date' => '2027-02-01', 'mfi_sequence_type' => null)
+        );
+        self::assertNull(MemberAccount::debit(array(
+            self::invoiced(1, 60.0, BookingStore::STATUS_OPEN, '2027-B-0001'),
+            self::invoiced(2, 60.0, BookingStore::STATUS_OPEN, '2027-B-0002'),
+            self::invoiced(3, 60.0, BookingStore::STATUS_OPEN, ''),
+            self::invoiced(4, 60.0, BookingStore::STATUS_EXPORTED, '2027-B-0001')
+        ), $invoices));
+    }
+
+    public function testNoDebitForCreditOrZero(): void
+    {
+        $invoices = array('2027-B-0001' => array('mfi_method' => 'SEPA', 'mfi_due_date' => '2027-02-01', 'mfi_sequence_type' => null));
+        self::assertNull(MemberAccount::debit(array(
+            self::invoiced(1, 10.0, BookingStore::STATUS_OPEN, '2027-B-0001'),
+            self::invoiced(2, -10.0, BookingStore::STATUS_OPEN, '2027-B-0001')
+        ), $invoices));
+        $debit = MemberAccount::debit(array(
+            self::invoiced(1, 10.0, BookingStore::STATUS_OPEN, '2027-B-0001'),
+            self::invoiced(2, -4.0, BookingStore::STATUS_OPEN, '2027-B-0001')     // Nachlass
+        ), $invoices);
+        self::assertNotNull($debit);
+        self::assertSame(6.0, $debit['amount']);
+        self::assertSame('', $debit['sequence']);
+    }
 }

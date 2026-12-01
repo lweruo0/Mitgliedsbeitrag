@@ -285,11 +285,7 @@ class ConfigTable
         $fieldsarray = array();
         $fieldsarray[] = 'MEMBERNUMBER'.$GLOBALS['gCurrentOrgId'];
         $fieldsarray[] = 'ACCESSION'.$GLOBALS['gCurrentOrgId'];
-        $fieldsarray[] = 'FEE'.$GLOBALS['gCurrentOrgId'];
-        $fieldsarray[] = 'PAID'.$GLOBALS['gCurrentOrgId'];
-        $fieldsarray[] = 'CONTRIBUTORY_TEXT'.$GLOBALS['gCurrentOrgId'];
-        $fieldsarray[] = 'SEQUENCETYPE'.$GLOBALS['gCurrentOrgId'];
-        $fieldsarray[] = 'DUEDATE'.$GLOBALS['gCurrentOrgId'];
+        // ab 7.0.0 ohne Beitrag, Bezahlt, Beitragstext, Sequenztyp und Faelligkeit (berechnet, docs/konzept-ohne-profilfelder.md)
         $fieldsarray[] = 'MANDATEID'.$GLOBALS['gCurrentOrgId'];
         $fieldsarray[] = 'MANDATEDATE'.$GLOBALS['gCurrentOrgId'];
         $fieldsarray[] = 'ORIG_MANDATEID'.$GLOBALS['gCurrentOrgId'];

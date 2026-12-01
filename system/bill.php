@@ -117,7 +117,7 @@ if ($getMode === 'invoice_preview' || $getMode === 'invoice_create') {
             $usrIds = array_map('intval', array_keys($_SESSION['pMembershipFee']['checkedArray']));
             $preview = $invoiceService->preview($usrIds, DATE_NOW);
             $result = array('ok' => true, 'users' => array(), 'count' => 0, 'amount' => 0.0, 'years' => array(), 'errors' => array(),
-                'warn_address' => 0, 'warn_duedate' => 0, 'sepa_members' => 0, 'transfer_members' => 0);
+                'warn_address' => 0, 'sepa_members' => 0, 'transfer_members' => 0);
             $warned = array();
             foreach ($preview as $entry) {
                 if ($entry['error'] !== '') {
@@ -133,7 +133,6 @@ if ($getMode === 'invoice_preview' || $getMode === 'invoice_create') {
                 if (!isset($warned[$entry['usr_id']])) {
                     $warned[$entry['usr_id']] = true;
                     $result['warn_address'] += in_array('address', $entry['warnings'], true) ? 1 : 0;
-                    $result['warn_duedate'] += in_array('duedate', $entry['warnings'], true) ? 1 : 0;
                     $result[$entry['method'] === InvoicePlanner::METHOD_SEPA ? 'sepa_members' : 'transfer_members']++;
                 }
             }
@@ -144,7 +143,7 @@ if ($getMode === 'invoice_preview' || $getMode === 'invoice_create') {
             // nur markierte Mitglieder; Paketgroesse wird vom Browser bestimmt (20)
             $usrIds = array_values(array_filter(array_map('intval', (array) ($_POST['usr_id'] ?? array())),
                 static fn (int $usrId): bool => isset($_SESSION['pMembershipFee']['checkedArray'][$usrId])));
-            // Einzugsdatum fuer Lastschrift-Zahler ohne Faelligkeit (ersetzt den frueheren Schritt Faelligkeit)
+            // Einzugsdatum der Lastschrift-Rechnungen (ab 7.0.0 nur an der Rechnung)
             $debitDate = (string) ($_POST['debit_date'] ?? '');
             if ($debitDate !== '') {
                 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $debitDate) !== 1 || $debitDate < DATE_NOW) {
@@ -165,8 +164,7 @@ if ($getMode === 'invoice_preview' || $getMode === 'invoice_create') {
             if ($transferDue !== '' && (preg_match('/^\d{4}-\d{2}-\d{2}$/', $transferDue) !== 1 || $transferDue < DATE_NOW)) {
                 throw new \RuntimeException($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_TRANSFER_DUE_INVALID'));
             }
-            $result = $invoiceService->create(array_slice($usrIds, 0, 50), DATE_NOW, $debitDate, $sequenceType, $transferDue,
-                ($_POST['overwrite_due'] ?? '') === '1');
+            $result = $invoiceService->create(array_slice($usrIds, 0, 50), DATE_NOW, $debitDate, $sequenceType, $transferDue);
             $skipped = array();
             foreach ($result['skipped'] as $skip) {
                 $user->readDataById($skip['usr_id']);
@@ -491,7 +489,7 @@ $page->addJavascript('
     $(document).on("change input", "#mf_debit_date", mfCheckDebitDate);
     $(document).on("change input", "#mf_transfer_due", function() { $(this).toggleClass("is-invalid", ($(this).val() || "") < mfToday); });
     // Aenderung an Datum oder Option: Vorschau schliessen, damit sie neu erstellt wird
-    $(document).on("change", "#mf_debit_date, #mf_sequencetype, #mf_transfer_due, #mf_overwrite_due", function() { $("#mf_invoice_panel").addClass("d-none"); });
+    $(document).on("change", "#mf_debit_date, #mf_sequencetype, #mf_transfer_due", function() { $("#mf_invoice_panel").addClass("d-none"); });
     function mfFormatDate(value) { return (value || "").split("-").reverse().join("."); }
     function mfInvoicePanel(html, cls) {
         $("#mf_invoice_panel").removeClass("d-none alert-info alert-success alert-danger alert-warning").addClass(cls || "alert-info").html(html);
@@ -512,10 +510,8 @@ $page->addJavascript('
                 }
                 // Faelligkeiten aus der Leiste ueber den Tabellen
                 mfNeedDebitDate = data.sepa_members > 0;
-                var keep = data.sepa_members - data.warn_duedate;
                 if (data.sepa_members > 0) {
-                    html += "<div class=\"mt-2\"><i class=\"bi bi-arrow-repeat\"></i> " + ' . json_encode($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PREVIEW_SEPA')) . '.replace("#VAR1#", data.sepa_members).replace("#VAR2#", mfFormatDate($("#mf_debit_date").val()))
-                        + (keep > 0 ? " " + ($("#mf_overwrite_due").prop("checked") ? ' . json_encode($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PREVIEW_SEPA_OVERWRITE')) . ' : ' . json_encode($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PREVIEW_SEPA_KEEP')) . ').replace("#VAR1#", keep) : "") + "</div>";
+                    html += "<div class=\"mt-2\"><i class=\"bi bi-arrow-repeat\"></i> " + ' . json_encode($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PREVIEW_SEPA')) . '.replace("#VAR1#", data.sepa_members).replace("#VAR2#", mfFormatDate($("#mf_debit_date").val())) + "</div>";
                 }
                 if (data.transfer_members > 0) {
                     html += "<div><i class=\"bi bi-bank2\"></i> " + ' . json_encode($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PREVIEW_TRANSFER')) . '.replace("#VAR1#", data.transfer_members).replace("#VAR2#", mfFormatDate($("#mf_transfer_due").val())) + "</div>";
@@ -541,7 +537,6 @@ $page->addJavascript('
         }
         var transferDue = $("#mf_transfer_due").val() || "";
         if (transferDue !== "" && transferDue < mfToday) { $("#mf_transfer_due").addClass("is-invalid").focus(); return; }
-        var overwriteDue = $("#mf_overwrite_due").prop("checked") ? "1" : "";
         var queue = mfInvoiceUsers.slice();
         var total = queue.length, created = 0, skipped = [];
         function next() {
@@ -562,7 +557,7 @@ $page->addJavascript('
                 return;
             }
             var chunk = queue.splice(0, 20);
-            var body = {adm_csrf_token: mfToken, "usr_id[]": chunk, debit_date: debitDate, sequencetype: sequenceType, transfer_due: transferDue, overwrite_due: overwriteDue};
+            var body = {adm_csrf_token: mfToken, "usr_id[]": chunk, debit_date: debitDate, sequencetype: sequenceType, transfer_due: transferDue};
             $.post("' . SecurityUtils::encodeUrl($selfUrl, array('mode' => 'invoice_create')) . '", body, function(data) {
                 if (!data.ok) { mfInvoicePanel($("<div>").text(data.message).html(), "alert-danger"); return; }
                 created += data.created;
@@ -627,8 +622,6 @@ $page->addHtml('<div class="card mb-3"><div class="card-body py-2"><div class="r
     . '<input type="date" class="form-control" id="mf_debit_date" min="' . DATE_NOW . '" value="' . $debitDefault . '"></div>'
     . '<div class="col-auto"><label class="form-label mb-0" for="mf_sequencetype">' . $gL10n->get('PLG_MEMBERSHIPFEE_SEQUENCETYPE') . '</label>'
     . '<select class="form-select" id="mf_sequencetype">' . $sequenceOptionsHtml . '</select></div>'
-    . '<div class="col-auto"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="mf_overwrite_due">'
-    . '<label class="form-check-label" for="mf_overwrite_due">' . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_OVERWRITE_DUE') . '</label></div></div>'
     . '<div class="col-auto"><label class="form-label mb-0" for="mf_transfer_due"><i class="bi bi-bank2"></i> ' . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_TRANSFER_DUE') . '</label>'
     . '<input type="date" class="form-control" id="mf_transfer_due" min="' . DATE_NOW . '" value="' . $transferDefault . '"></div>'
     . '</div><div id="mf_debit_problem" class="text-danger fw-bold"></div>'

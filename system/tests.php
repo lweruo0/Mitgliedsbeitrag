@@ -22,6 +22,7 @@ use Admidio\Infrastructure\Exception;
 use Admidio\Infrastructure\Utils\SecurityUtils;
 use Admidio\Roles\Entity\Membership;
 use Admidio\Users\Entity\User;
+use Plugins\MembershipFee\classes\Bookings\BookingStore;
 use Plugins\MembershipFee\classes\Bookings\CollectionScope;
 use Plugins\MembershipFee\classes\Checks\OneTimeRoleCheck;
 use Plugins\MembershipFee\classes\Config\ConfigTable;
@@ -123,42 +124,85 @@ $page = new \Plugins\MembershipFee\classes\Ui\SidebarPage('plg-mitgliedsbeitrag-
 
 $form = new HtmlForm('tests_form', '', $page);
 
-// Abgleich Profilfelder ↔ Buchungshistorie (ab 6.15.0 immer; docs/konzept-ohne-profilfelder.md, T-I1):
-// Seit 6.15.0 lesen alle Seiten Beitrag, Beitragstext und Bezahlt aus den Positionen; die Profilfelder werden bis 7.0
-// noch geschrieben. Abweichungen zeigen, wo sich ein Einzug durch die Umstellung anders verhalten wuerde.
-$form->openGroupBox('work_fields', $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_CHECK'));
-$form->addDescription('<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_CHECK_DESC') . '</strong>');
-$problemTexts = array(
-    'fee' => $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_FEE'),
-    'paid_open' => $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_PAID_OPEN'),
-    'unpaid_none' => $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_UNPAID_NONE')
-);
+// Offene Positionen frueherer Jahre (ab 7.0.0 immer; docs/konzept-ohne-profilfelder.md, T-F8): der Einzug wirkt nur
+// fuer das gewaehlte Jahr, „Löschen am Jahresende“ entfaellt; was aus aelteren Jahren noch offen ist, steht hier
+$form->openGroupBox('old_open_positions', $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_CHECK'));
+$form->addDescription('<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_CHECK_DESC') . '</strong>');
 $checkHtml = '';
 foreach (array(CollectionScope::membership((int) $gCurrentOrgId), CollectionScope::work((int) $gCurrentOrgId)) as $checkScope) {
-    $differences = mf_work_field_differences($checkScope);
+    $checkYear = mf_default_year($checkScope);
     $label = $gL10n->get($checkScope->isMembership() ? 'PLG_MEMBERSHIPFEE_SCOPE_MF' : 'PLG_MEMBERSHIPFEE_SCOPE_AD');
-    if (count($differences) === 0) {
-        $checkHtml .= '<p class="text-success mb-2"><i class="bi bi-check-circle-fill"></i> ' . $label . ': ' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_OK') . '</p>';
+    $checkPositions = array();
+    foreach (BookingStore::getByUsers(array(), array(BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED)) as $userPositions) {
+        foreach ($checkScope->filterPositions($userPositions) as $position) {
+            $checkPositions[] = $position;
+        }
+    }
+    $findings = \Plugins\MembershipFee\classes\Checks\OldOpenPositionsCheck::evaluate($checkPositions, $checkYear, substr(DATE_NOW, 0, 10));
+    if (count($findings) === 0) {
+        $checkHtml .= '<p class="text-success mb-2"><i class="bi bi-check-circle-fill"></i> ' . $label . ': '
+            . $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_OK', array($checkYear)) . '</p>';
         continue;
     }
-    $checkHtml .= '<p class="text-danger mb-1"><i class="bi bi-exclamation-triangle-fill"></i> ' . $label . ': ' . count($differences) . '</p>'
+    $checkHtml .= '<p class="text-warning mb-1"><i class="bi bi-exclamation-triangle-fill"></i> ' . $label . ': '
+        . $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_FOUND', array(count($findings), $checkYear)) . '</p>'
         . '<div class="table-responsive"><table class="table table-sm table-striped mb-3"><thead><tr>'
-        . '<th>' . $gL10n->get('SYS_NAME') . '</th>'
-        . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_PROFILE') . '</th>'
-        . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_HISTORY') . '</th>'
-        . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_PROBLEM') . '</th></tr></thead><tbody>';
-    foreach ($differences as $row) {
-        $profileUser = new User($gDb, $gProfileFields, $row['usr_id']);
+        . '<th>' . $gL10n->get('SYS_NAME') . '</th><th>' . $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_YEAR') . '</th>'
+        . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_OPEN_AMOUNT') . '</th>'
+        . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_EXPORT_NO') . '</th><th>' . $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_AGE') . '</th></tr></thead><tbody>';
+    foreach ($findings as $finding) {
+        $profileUser = new User($gDb, $gProfileFields, $finding['usr_id']);
         $checkHtml .= '<tr><td><a href="' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_MODULES . '/profile/profile.php', array('user_uuid' => $profileUser->getValue('usr_uuid'))) . '">'
-            . SecurityUtils::encodeHTML($row['name']) . '</a></td>'
-            . '<td class="text-end text-nowrap">' . mf_format_amount($row['profile_fee']) . ($row['profile_paid'] !== '' ? '<br><small>' . $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON') . ' ' . mf_format_date($row['profile_paid']) . '</small>' : '') . '</td>'
-            . '<td class="text-end text-nowrap">' . mf_format_amount($row['amount']) . ($row['paid'] !== '' ? '<br><small>' . $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON') . ' ' . mf_format_date($row['paid']) . '</small>' : '') . '</td>'
-            . '<td>' . implode('<br>', array_map(static fn (string $problem): string => $problemTexts[$problem] ?? $problem, $row['problems'])) . '</td></tr>';
+            . SecurityUtils::encodeHTML($profileUser->getValue('LAST_NAME') . ', ' . $profileUser->getValue('FIRST_NAME')) . '</a></td>'
+            . '<td>' . $finding['year'] . '</td>'
+            . '<td class="text-end text-nowrap">' . mf_format_amount($finding['amount'])
+            . ($finding['exported'] ? '<br><small>' . $gL10n->get('PLG_MEMBERSHIPFEE_PAYMENT_STATUS_IN_RUN') . '</small>' : '') . '</td>'
+            . '<td>' . SecurityUtils::encodeHTML(implode(', ', $finding['invoices'])) . '</td>'
+            . '<td>' . ($finding['since'] !== '' ? $gL10n->get('PLG_MEMBERSHIPFEE_OLD_OPEN_DAYS', array($finding['days'])) : '') . '</td></tr>';
     }
     $checkHtml .= '</tbody></table></div>';
 }
 $form->addDescription($checkHtml);
 $form->closeGroupBox();
+
+// Abgleich Profilfelder ↔ Buchungshistorie (docs/konzept-ohne-profilfelder.md, T-I1): nur bis zur Umstellung auf 7.0,
+// solange die frueheren Profilfelder noch da sind. Ab 7.0 werden sie nicht mehr geschrieben; Abweichungen zeigen,
+// was vor dem Loeschen noch zu klaeren ist (siehe Einstellungen → Umstellung auf 7.0).
+if (count(mf_legacy_work_fields()) > 0) {
+    $form->openGroupBox('work_fields', $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_CHECK'));
+    $form->addDescription('<strong>' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_CHECK_DESC') . '</strong>');
+    $problemTexts = array(
+        'fee' => $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_FEE'),
+        'paid_open' => $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_PAID_OPEN'),
+        'unpaid_none' => $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_UNPAID_NONE')
+    );
+    $checkHtml = '';
+    foreach (array(CollectionScope::membership((int) $gCurrentOrgId), CollectionScope::work((int) $gCurrentOrgId)) as $checkScope) {
+        $differences = mf_work_field_differences($checkScope);
+        $label = $gL10n->get($checkScope->isMembership() ? 'PLG_MEMBERSHIPFEE_SCOPE_MF' : 'PLG_MEMBERSHIPFEE_SCOPE_AD');
+        if (count($differences) === 0) {
+            $checkHtml .= '<p class="text-success mb-2"><i class="bi bi-check-circle-fill"></i> ' . $label . ': ' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_OK') . '</p>';
+            continue;
+        }
+        $checkHtml .= '<p class="text-danger mb-1"><i class="bi bi-exclamation-triangle-fill"></i> ' . $label . ': ' . count($differences) . '</p>'
+            . '<div class="table-responsive"><table class="table table-sm table-striped mb-3"><thead><tr>'
+            . '<th>' . $gL10n->get('SYS_NAME') . '</th>'
+            . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_PROFILE') . '</th>'
+            . '<th class="text-end">' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_HISTORY') . '</th>'
+            . '<th>' . $gL10n->get('PLG_MEMBERSHIPFEE_WORK_FIELDS_PROBLEM') . '</th></tr></thead><tbody>';
+        foreach ($differences as $row) {
+            $profileUser = new User($gDb, $gProfileFields, $row['usr_id']);
+            $checkHtml .= '<tr><td><a href="' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_MODULES . '/profile/profile.php', array('user_uuid' => $profileUser->getValue('usr_uuid'))) . '">'
+                . SecurityUtils::encodeHTML($row['name']) . '</a></td>'
+                . '<td class="text-end text-nowrap">' . mf_format_amount($row['profile_fee']) . ($row['profile_paid'] !== '' ? '<br><small>' . $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON') . ' ' . mf_format_date($row['profile_paid']) . '</small>' : '') . '</td>'
+                . '<td class="text-end text-nowrap">' . mf_format_amount($row['amount']) . ($row['paid'] !== '' ? '<br><small>' . $gL10n->get('PLG_MEMBERSHIPFEE_PAID_ON') . ' ' . mf_format_date($row['paid']) . '</small>' : '') . '</td>'
+                . '<td>' . implode('<br>', array_map(static fn (string $problem): string => $problemTexts[$problem] ?? $problem, $row['problems'])) . '</td></tr>';
+        }
+        $checkHtml .= '</tbody></table></div>';
+    }
+    $form->addDescription($checkHtml);
+    $form->closeGroupBox();
+}
 
 //weitere Prüfungen nur anzeigen, wenn mindestens ein Einzeltest aktiviert ist
 if (in_array(1, $pPreferences->config['tests_enable']))

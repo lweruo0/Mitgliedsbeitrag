@@ -95,38 +95,53 @@ if (strpos($gNavigation->getUrl(), 'pre_notification.php') === false) {
 }
 
 /**
+ * Lastschriften des gewaehlten Jahres fuer die Tabelle SEPA-Einzug (ab 7.0.0 aus Rechnungen und Buchungshistorie):
+ * naechste Lastschrift (offene Lastschrift-Rechnung mit Einzugsdatum) bzw. laufender Einzug (exportiert), damit die
+ * Vorabinformation auch nach dem Erzeugen der SEPA-Datei noch versandt werden kann.
+ *
+ * @return array<int, array{due: string, sequence: string, amount: float, text: string, invoices: list<string>}>
+ */
+$prenotCollections = static function () use ($gDb, $gCurrentOrgId, $mfScope): array {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    $usrIds = array();
+    $statement = $gDb->queryPrepared('SELECT DISTINCT mfb_usr_id FROM ' . BookingStore::bookingsTable()
+        . ' WHERE mfb_org_id = ? AND mfb_year = ? AND ' . $mfScope->sourceSqlCondition()
+        . ' AND ((mfb_status = ? AND mfb_invoice_no IS NOT NULL) OR mfb_status = ?)',
+        array((int) $gCurrentOrgId, mf_selected_year($mfScope), BookingStore::STATUS_OPEN, BookingStore::STATUS_EXPORTED));
+    while ($row = $statement->fetch()) {
+        $usrIds[] = (int) $row['mfb_usr_id'];
+    }
+    $cache = array();
+    foreach (mf_work_values($mfScope, $usrIds) as $usrId => $values) {
+        if ($values['collection'] !== null) {
+            $cache[(int) $usrId] = $values['collection'];
+        }
+    }
+    return $cache;
+};
+
+/**
  * SQL der Mitgliederliste einer Tabelle (sepa: Mandat und Faelligkeit; transfer: offene Rechnung ohne Lastschrift).
  *
  * @return array{0:string, 1:array<int, mixed>}
  */
-$prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrgId, $mfScope, $getDueDate): array {
-    $memberCondition = '';
-
-    // Filter zusammensetzen
-    $memberCondition = ' EXISTS
-        (SELECT 1
-           FROM ' . TBL_MEMBERS . ', ' . TBL_ROLES . ', ' . TBL_CATEGORIES . ',' . TBL_USER_DATA . '
-          WHERE mem_usr_id = usr_id
-            AND mem_rol_id = rol_id
-            AND ' . getContributionYearCondition() . '
-            AND usd_usr_id = usr_id
-            AND usd_usf_id = ' . $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_DUEDATE), 'usf_id') . '
-            AND rol_valid  = true
-            AND rol_cat_id = cat_id
-            AND (  cat_org_id = ' . $gCurrentOrgId . '
-                OR cat_org_id IS NULL ) ';
-
-    if ($getDueDate != 0) // nur Benutzer mit Faelligkeitsdatum anzeigen ("Mit Faelligkeitsdatum" wurde gewaehlt)
-    {
-        $memberCondition .= 'AND usd_value = \'' . $getDueDate . '\'   )';
-    } else {
-        $memberCondition .= 'AND usd_value IS NOT NULL )';
+$prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrgId, $mfScope, $getDueDate, $prenotCollections): array {
+    // Lastschrift-Zahler: Mitglieder mit Lastschrift im gewaehlten Jahr (ggf. nur zum gewaehlten Einzugsdatum)
+    $collectionIds = array();
+    foreach ($prenotCollections() as $usrId => $collection) {
+        if ($getDueDate == 0 || $collection['due'] === (string) $getDueDate) {
+            $collectionIds[] = (int) $usrId;
+        }
     }
+    $memberCondition = count($collectionIds) > 0 ? 'usr_id IN (' . implode(',', $collectionIds) . ')' : '1 = 0';
 
     if ($method === 'transfer') {
-        // Ueberweiser: Mitglieder mit offener Rechnung ohne Lastschrift (Rechnungen aus 2.0)
+        // Ueberweiser: Mitglieder mit offener Rechnung des gewaehlten Jahres ohne Lastschrift (Rechnungen aus 2.0)
         $transferUserIds = array();
-        foreach (\Plugins\MembershipFee\classes\Invoices\InvoiceStore::search(array('kind' => $mfScope->key())) as $invoice) {
+        foreach (\Plugins\MembershipFee\classes\Invoices\InvoiceStore::search(array('kind' => $mfScope->key(), 'year' => mf_selected_year($mfScope))) as $invoice) {
             if ($invoice['status'] === \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN
                 && $invoice['mfi_method'] !== \Plugins\MembershipFee\classes\Invoices\InvoicePlanner::METHOD_SEPA) {
                 $transferUserIds[(int) $invoice['mfi_usr_id']] = true;
@@ -142,7 +157,7 @@ $prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrg
 
     $sql = 'SELECT DISTINCT usr_id, usr_uuid, last_name.usd_value AS last_name, first_name.usd_value AS first_name, birthday.usd_value AS birthday,
                city.usd_value AS city, street.usd_value AS street, zip_code.usd_value AS zip_code, country.usd_value AS country,
-               faelligkeitsdatum.usd_value AS faelligkeitsdatum, beitrag.usd_value AS beitrag, lastschrifttyp.usd_value AS lastschrifttyp,
+               \'\' AS faelligkeitsdatum, \'\' AS beitrag, \'\' AS lastschrifttyp,
                mandateid.usd_value AS mandateid, mandatedate.usd_value AS mandatedate, iban.usd_value AS iban, debtor.usd_value AS debtor, 
                debtorstreet.usd_value AS debtorstreet, debtorpostcode.usd_value AS debtorpostcode, debtorcity.usd_value AS debtorcity, 
                debtoremail.usd_value AS debtoremail, email.usd_value AS email
@@ -171,15 +186,6 @@ $prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrg
         LEFT JOIN ' . TBL_USER_DATA . ' AS iban
           ON iban.usd_usr_id = usr_id
          AND iban.usd_usf_id = ? -- $gProfileFields->getProperty(\'IBAN\', \'usf_id\')
-        LEFT JOIN ' . TBL_USER_DATA . ' AS faelligkeitsdatum
-          ON faelligkeitsdatum.usd_usr_id = usr_id
-         AND faelligkeitsdatum.usd_usf_id = ? -- $gProfileFields->getProperty(\'DUEDATE\'.$gCurrentOrgId, \'usf_id\')
-        LEFT JOIN ' . TBL_USER_DATA . ' AS lastschrifttyp
-          ON lastschrifttyp.usd_usr_id = usr_id
-         AND lastschrifttyp.usd_usf_id = ? -- $gProfileFields->getProperty(\'SEQUENCETYPE\'.$gCurrentOrgId, \'usf_id\')
-        LEFT JOIN ' . TBL_USER_DATA . ' AS beitrag
-          ON beitrag.usd_usr_id = usr_id
-         AND beitrag.usd_usf_id = ? -- $gProfileFields->getProperty(\'FEE\'.$gCurrentOrgId, \'usf_id\')
         LEFT JOIN ' . TBL_USER_DATA . ' AS zip_code
           ON zip_code.usd_usr_id = usr_id
          AND zip_code.usd_usf_id = ? -- $gProfileFields->getProperty(\'POSTCODE\', \'usf_id\')
@@ -220,9 +226,6 @@ $prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrg
         $gProfileFields->getProperty('MANDATEID' . $gCurrentOrgId, 'usf_id'),
         $gProfileFields->getProperty('MANDATEDATE' . $gCurrentOrgId, 'usf_id'),
         $gProfileFields->getProperty('IBAN', 'usf_id'),
-        $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_DUEDATE), 'usf_id'),
-        $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_SEQUENCETYPE), 'usf_id'),
-        $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_FEE), 'usf_id'),
         $gProfileFields->getProperty('POSTCODE', 'usf_id'),
         $gProfileFields->getProperty('DEBTOR', 'usf_id'),
         $gProfileFields->getProperty('DEBTOR_STREET', 'usf_id'),
@@ -538,31 +541,14 @@ if ($getMode === 'print_check' || $getMode === 'print') {
             'setFocus' => false
         ));
 
-        // alle Faelligkeitsdaten einlesen
-        $sql = 'SELECT DISTINCT usd_value
-                FROM ' . TBL_USER_DATA . ',' . TBL_MEMBERS . ', ' . TBL_ROLES . ', ' . TBL_CATEGORIES . '
-                WHERE usd_usf_id =  ? -- $gProfileFields->getProperty(\'DUEDATE\'.$gCurrentOrgId, \'usf_id\')
-                AND   ' . getContributionYearCondition() . '
-                AND   usd_usr_id = mem_usr_id
-                AND   mem_rol_id = rol_id
-                AND   rol_valid = true
-                AND   rol_cat_id = cat_id
-                AND (  cat_org_id = ? -- $gCurrentOrgId
-                 OR cat_org_id IS NULL ) ';
-
-        $queryParams = array(
-            $gProfileFields->getProperty($mfScope->field(CollectionScope::FIELD_DUEDATE), 'usf_id'),
-            $gCurrentOrgId
-        );
-
-        $duedateStatement = $gDb->queryPrepared($sql, $queryParams);
-
+        // alle Einzugsdaten der Lastschriften des gewaehlten Jahres
         $selectBoxEntries = array(
             '0' => '- ' . $gL10n->get('PLG_MEMBERSHIPFEE_SHOW_ALL') . ' -'
         );
-        while ($row = $duedateStatement->fetch()) {
-            $DueDate = \DateTime::createFromFormat('Y-m-d', $row['usd_value']);
-            $selectBoxEntries[$row['usd_value']] = $DueDate->format($gSettingsManager->getString('system_date'));
+        $dueDates = array_unique(array_column($prenotCollections(), 'due'));
+        sort($dueDates);
+        foreach ($dueDates as $dueDateValue) {
+            $selectBoxEntries[$dueDateValue] = mf_format_date($dueDateValue);
         }
         // Filter Faelligkeit gilt nur fuer die Tabelle SEPA-Einzug
         $form->addSelectBox('duedate', $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_DUEDATE_FILTER'), $selectBoxEntries, array(
@@ -658,13 +644,21 @@ if ($getMode === 'print_check' || $getMode === 'print') {
 
             list($sql, $queryParams) = $prenotSql($method);
             $statement = $gDb->queryPrepared($sql, $queryParams);
-            // ab 6.15.0 Beitrag aus der Buchungshistorie statt aus dem Profilfeld (docs/konzept-ohne-profilfelder.md)
+            // ab 7.0.0 Betrag, Einzugsdatum und Sequenztyp der Lastschrift aus Rechnungen und Buchungshistorie,
+            // Ueberweiser: offener Betrag des Jahres (docs/konzept-ohne-profilfelder.md)
             $prenotRows = $statement->fetchAll();
-            $prenotValues = mf_work_values($mfScope, array_column($prenotRows, 'usr_id'));
+            $prenotValues = $method === 'sepa' ? array() : mf_work_values($mfScope, array_column($prenotRows, 'usr_id'));
 
             // show rows with all organization users
             foreach ($prenotRows as $usr) {
-                $prenotAmount = $prenotValues[(int) $usr['usr_id']]['amount'] ?? null;
+                if ($method === 'sepa') {
+                    $collection = $prenotCollections()[(int) $usr['usr_id']];
+                    $prenotAmount = $collection['amount'];
+                    $usr['faelligkeitsdatum'] = $collection['due'];
+                    $usr['lastschrifttyp'] = $collection['sequence'];
+                } else {
+                    $prenotAmount = $prenotValues[(int) $usr['usr_id']]['amount'] ?? null;
+                }
                 $usr['beitrag'] = $prenotAmount === null ? '' : number_format((float) $prenotAmount, 2, '.', '');
                 $summaryUserIds[] = (int) $usr['usr_id'];
                 $summaryFeeTotal += normalize_fee($usr['beitrag']);

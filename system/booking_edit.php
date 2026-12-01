@@ -124,7 +124,6 @@ try {
                     'mfb_year' => (int) ($_POST['booking_year'] ?? $position['mfb_year']),
                     'mfb_comment' => trim((string) ($_POST['booking_comment'] ?? ''))
                 ));
-                $bookingService->syncWorkFields((int) $position['mfb_usr_id']);
                 break;
 
             case 'save_delete':
@@ -135,7 +134,6 @@ try {
                     throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_ON_INVOICE', array($position['mfb_invoice_no'])));
                 }
                 BookingStore::delete((int) $position['mfb_id']);
-                $bookingService->syncWorkFields((int) $position['mfb_usr_id']);
                 break;
 
             case 'save_comment':
@@ -152,7 +150,6 @@ try {
                     throw new Exception('SYS_INVALID_PAGE_VIEW');
                 }
                 BookingStore::delete((int) $position['mfb_id']);
-                $bookingService->syncWorkFields((int) $position['mfb_usr_id']);
                 break;
 
             case 'save_reference':
@@ -245,13 +242,10 @@ try {
                 }
                 $message = $bookingService->cancel((int) $position['mfb_id'], $date, $reason, trim((string) ($_POST['storno_comment'] ?? '')), false, $template, $wholeDebit,
                     isset($_POST['storno_recollect']), $newDueDate, $positionIds);
-                // Rechnung bleibt dieselbe: neuer Einzugstag und PDF mit dem neuen Stand (z. B. inkl. Ruecklastschriftgebuehr)
+                // Rechnung bleibt dieselbe: den neuen Einzugstag setzt cancel() an der Rechnung, hier das PDF mit dem
+                // neuen Stand (z. B. inkl. Ruecklastschriftgebuehr)
                 $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
                 $invoice = $invoiceNo !== '' ? \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find($invoiceNo) : null;
-                if ($invoice !== null && $invoice['status'] === \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN
-                    && $newDueDate !== '' && $invoice['mfi_method'] === \Plugins\MembershipFee\classes\Invoices\InvoicePlanner::METHOD_SEPA) {
-                    \Plugins\MembershipFee\classes\Invoices\InvoiceStore::update($invoiceNo, array('mfi_due_date' => $newDueDate));
-                }
                 $gDb->endTransaction();
                 if ($invoice !== null && $invoice['status'] !== \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::CANCELLED
                     && \Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {

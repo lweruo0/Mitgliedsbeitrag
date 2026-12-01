@@ -23,13 +23,14 @@ class InvoiceStore
     private const COLUMNS = array(
         'mfi_usr_id', 'mfi_year', 'mfi_kind', 'mfi_invoice_no', 'mfi_seq', 'mfi_invoice_date', 'mfi_due_date',
         'mfi_amount', 'mfi_method', 'mfi_mandate_id', 'mfi_iban_masked', 'mfi_dunning_date', 'mfi_dunning_due',
-        'mfi_sent_mail', 'mfi_sent_link', 'mfi_sent_print', 'mfi_pdf_file', 'mfi_dunning_file', 'mfi_cancel_file'
+        'mfi_sent_mail', 'mfi_sent_link', 'mfi_sent_print', 'mfi_pdf_file', 'mfi_dunning_file', 'mfi_cancel_file',
+        'mfi_sequence_type'
     );
 
     /** Spalten, bei denen '' als NULL gespeichert wird */
     private const NULLABLE = array(
         'mfi_due_date', 'mfi_mandate_id', 'mfi_iban_masked', 'mfi_dunning_date', 'mfi_dunning_due', 'mfi_sent_mail',
-        'mfi_sent_link', 'mfi_sent_print', 'mfi_pdf_file', 'mfi_dunning_file', 'mfi_cancel_file'
+        'mfi_sent_link', 'mfi_sent_print', 'mfi_pdf_file', 'mfi_dunning_file', 'mfi_cancel_file', 'mfi_sequence_type'
     );
 
     private static bool $tableChecked = false;
@@ -72,6 +73,7 @@ class InvoiceStore
                     mfi_pdf_file           varchar(100),
                     mfi_dunning_file       varchar(100),
                     mfi_cancel_file        varchar(100),
+                    mfi_sequence_type      varchar(4),
                     mfi_usr_id_create      integer,
                     mfi_timestamp_create   timestamp     NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     mfi_usr_id_change      integer,
@@ -103,6 +105,7 @@ class InvoiceStore
                     mfi_pdf_file           varchar(100),
                     mfi_dunning_file       varchar(100),
                     mfi_cancel_file        varchar(100),
+                    mfi_sequence_type      varchar(4),
                     mfi_usr_id_create      integer unsigned,
                     mfi_timestamp_create   timestamp     NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     mfi_usr_id_change      integer unsigned,
@@ -113,6 +116,11 @@ class InvoiceStore
                     INDEX idx_mfi_usr (mfi_org_id, mfi_usr_id)
                 ) ENGINE = InnoDB DEFAULT CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci');
             }
+        }
+        // Version 7.0.0: Sequenztyp an der Rechnung (FNAL/OOFF von Hand; leer = automatisch FRST/RCUR),
+        // das Profilfeld Sequenztyp entfaellt (docs/konzept-ohne-profilfelder.md, E4)
+        if ($gDb->queryPrepared('SELECT mfi_sequence_type FROM ' . self::table() . ' WHERE 1 = 0', array(), false) === false) {
+            $gDb->queryPrepared('ALTER TABLE ' . self::table() . ' ADD mfi_sequence_type varchar(4)');
         }
         self::$tableChecked = true;
     }
