@@ -867,7 +867,7 @@ class BookingService
      * Offene Position erlassen oder reduzieren (z. B. Ruecklastschriftgebuehr aus Kulanz). Reduzieren: eine
      * negative Position "Nachlass auf ..." auf derselben Rechnung. Ganz erlassen: die Position (und ihre
      * Nachlaesse) werden storniert, Stornogrund "Nachlass ..." (die Rechnung zeigt Betrag und Nachlass).
-     * Eine Nachlass-Position selbst wird nur zurueckgenommen (storniert). Das PDF erzeugt der Aufrufer neu.
+     * Eine Nachlass-Position selbst wird nur zurueckgenommen (storniert). Die Rechnung bleibt unveraendert; jede Aenderung ist eine Stornorechnung (PDF erzeugt der Aufrufer).
      *
      * @param float $remaining verbleibender Betrag (0 = ganz erlassen, kleiner als der bisher offene Betrag)
      * @return string Meldung fuer die Anzeige, leer wenn nichts geaendert wurde
@@ -905,7 +905,7 @@ class BookingService
         $label = (string) $position['mfb_rol_name'];
 
         if ($remaining > 0) {
-            BookingStore::insert(array(
+            $discountId = BookingStore::insert(array(
                 'mfb_usr_id' => $usrId,
                 'mfb_year' => (int) $position['mfb_year'],
                 'mfb_source' => $service->getScope()->isMembership() ? BookingStore::SOURCE_MANUAL : CollectionScope::SOURCE_WORK_MANUAL,
@@ -917,6 +917,14 @@ class BookingService
                 'mfb_import_ref' => self::WAIVE_REF_PREFIX . $bookingId,
                 'mfb_comment' => 'Nachlass vom ' . date('d.m.Y', (int) strtotime($date)) . ' (' . $note . ')'
             ));
+            // die Rechnung bleibt unveraendert: der Nachlass ist eine (Teil-)Stornorechnung ueber den erlassenen Betrag
+            $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
+            if ($invoiceNo !== '') {
+                $this->lastCancellations = \Plugins\MembershipFee\classes\Invoices\InvoiceService::createCancellations(array(
+                    $invoiceNo => array('year' => (int) $position['mfb_year'], 'amount' => round($effective - $remaining, 2),
+                        'positions' => array(array('mfb_id' => $discountId)))
+                ), $date, 'Nachlass (' . $reason . ')');
+            }
             $message = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_REDUCED', array($label, mf_format_amount($remaining)));
         } else {
             foreach ($discounts as $discount) {

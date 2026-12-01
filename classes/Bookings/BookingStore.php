@@ -445,7 +445,8 @@ class BookingStore
     }
 
     /**
-     * Nummer der Stornorechnung an stornierte Positionen schreiben, die noch keine haben.
+     * Nummer der Stornorechnung an Positionen schreiben, die noch keine haben (stornierte Positionen; beim
+     * Reduzieren per Nachlass die neue, negative Nachlass-Position).
      * @param array<int, int> $bookingIds
      * @return int Anzahl geaenderter Positionen
      */
@@ -460,9 +461,9 @@ class BookingStore
         $ids = array_values(array_map('intval', $bookingIds));
         return (int) $gDb->queryPrepared('UPDATE ' . self::bookingsTable() . '
                SET mfb_cancel_no = ?, mfb_usr_id_change = ?, mfb_timestamp_change = ?
-             WHERE mfb_org_id = ? AND mfb_status = ? AND mfb_cancel_no IS NULL
+             WHERE mfb_org_id = ? AND mfb_cancel_no IS NULL
                AND mfb_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
-            array_merge(array($cancelNo, self::currentUserId(), DATETIME_NOW, (int) $gCurrentOrgId, self::STATUS_CANCELLED), $ids))->rowCount();
+            array_merge(array($cancelNo, self::currentUserId(), DATETIME_NOW, (int) $gCurrentOrgId), $ids))->rowCount();
     }
 
     /**

@@ -115,8 +115,11 @@ $prenotCollections = static function () use ($gDb, $gCurrentOrgId, $mfScope): ar
         $usrIds[] = (int) $row['mfb_usr_id'];
     }
     $cache = array();
+    // per "Verschieben" bzw. nach einer Mahnung (Ruecklastschrift) auf Ueberweisung umgestellt: keine Lastschrift
+    // (wie mf_sepa_debits()), das Mitglied steht in der Tabelle Ueberweisung
+    $transfer = mf_paymethod_override_users($mfScope);
     foreach (mf_work_values($mfScope, $usrIds) as $usrId => $values) {
-        if ($values['collection'] !== null) {
+        if ($values['collection'] !== null && !isset($transfer[(int) $usrId])) {
             $cache[(int) $usrId] = $values['collection'];
         }
     }
@@ -140,10 +143,13 @@ $prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrg
 
     if ($method === 'transfer') {
         // Ueberweiser: Mitglieder mit offener Rechnung des gewaehlten Jahres ohne Lastschrift (Rechnungen aus 2.0)
+        // dazu Lastschrift-Rechnungen, deren Mitglied fuer das Jahr auf Ueberweisung umgestellt ist (Verschieben,
+        // Mahnung nach Ruecklastschrift)
         $transferUserIds = array();
+        $overrides = mf_paymethod_override_users($mfScope);
         foreach (\Plugins\MembershipFee\classes\Invoices\InvoiceStore::search(array('kind' => $mfScope->key(), 'year' => mf_selected_year($mfScope))) as $invoice) {
             if ($invoice['status'] === \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN
-                && $invoice['mfi_method'] !== \Plugins\MembershipFee\classes\Invoices\InvoicePlanner::METHOD_SEPA) {
+                && ($invoice['mfi_method'] !== \Plugins\MembershipFee\classes\Invoices\InvoicePlanner::METHOD_SEPA || isset($overrides[(int) $invoice['mfi_usr_id']]))) {
                 $transferUserIds[(int) $invoice['mfi_usr_id']] = true;
             }
         }
@@ -269,17 +275,8 @@ if ($getMode === 'print_check' || $getMode === 'print') {
                 continue;
             }
             $invoiceNo = (string) $invoice['mfi_invoice_no'];
-            $path = \Plugins\MembershipFee\classes\Invoices\PdfBridge::filePath($printKind, (string) ($invoice['mfi_pdf_file'] ?? ''));
-            if ($path === '' && $printCheck) {
-                // fehlendes PDF jetzt erzeugen, damit der Download vollstaendig ist
-                $error = $printService->createPdf($invoiceNo);
-                if ($error !== '') {
-                    $pdfErrors[] = $invoiceNo . ': ' . $error;
-                    continue;
-                }
-                $fresh = \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find($invoiceNo);
-                $path = \Plugins\MembershipFee\classes\Invoices\PdfBridge::filePath($printKind, (string) ($fresh['mfi_pdf_file'] ?? ''));
-            }
+            // Rechnung bzw. bei laufender Mahnung (nach Ruecklastschrift) die Mahnung; fehlt das PDF, wird es erzeugt
+            $path = $printService->paymentDocument($invoice)['path'];
             if ($path === '') {
                 $pdfErrors[] = $invoiceNo . ': PDF fehlt';
                 continue;
@@ -683,7 +680,10 @@ if ($getMode === 'print_check' || $getMode === 'print') {
                 $currentInvoice = mf_current_invoice((int) $usr['usr_id'], $mfScope);
 
                 // 2. Spalte ($htmlDueDate): Lastschrift = Faelligkeitsdatum, Ueberweisung = Zahlungsziel der Rechnung
-                $dueValue = $method === 'transfer' ? (string) ($currentInvoice['mfi_due_date'] ?? '') : (string) $usr['faelligkeitsdatum'];
+                // bei laufender Mahnung (nach Ruecklastschrift) gilt deren Frist
+                $dueValue = $method === 'transfer'
+                    ? (string) (($currentInvoice['mfi_dunning_due'] ?? '') !== '' && $currentInvoice['mfi_dunning_due'] !== null ? $currentInvoice['mfi_dunning_due'] : ($currentInvoice['mfi_due_date'] ?? ''))
+                    : (string) $usr['faelligkeitsdatum'];
                 if ($dueValue !== '') {
                     $DueDate = \DateTime::createFromFormat('Y-m-d', $dueValue);
                     if ($DueDate !== false) {

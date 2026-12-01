@@ -415,6 +415,29 @@ function mf_cancellation_pdfs(array $numbers): string
 }
 
 /**
+ * Laufende Mahnung einer Rechnung nach einer Aenderung (Nachlass, Storno einzelner Positionen) neu erzeugen, damit
+ * sie den aktuellen offenen Betrag zeigt. Datum und Frist der Mahnung bleiben (stehen an der Rechnung).
+ *
+ * @return string Meldung (mit fuehrendem Leerzeichen) oder ''
+ */
+function mf_refresh_dunning(string $invoiceNo): string
+{
+    global $gL10n;
+
+    if ($invoiceNo === '' || !\Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
+        return '';
+    }
+    $invoice = \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find($invoiceNo);
+    if ($invoice === null || (string) ($invoice['mfi_dunning_date'] ?? '') === ''
+        || $invoice['status'] !== \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN) {
+        return '';
+    }
+    $error = \Plugins\MembershipFee\classes\Invoices\InvoiceService::createDunningPdf($invoiceNo);
+    return $error === '' ? ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_DUNNING_UPDATED', array($invoiceNo))
+        : ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($invoiceNo, $error));
+}
+
+/**
  * Stand je Jahr und Buchungskreis fuer die Mitgliedersicht (Profil-Registerkarte "Beitraege", Kachel), T-F7/T-L7.
  *
  * Ersetzt die frueheren Profilfelder Beitrag/Bezahlt im Profil: je Zeile Buchungskreis, Jahr, Forderung, offen,

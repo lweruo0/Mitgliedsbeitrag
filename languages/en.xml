@@ -702,6 +702,15 @@
     <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_NONE_SELECTED">Please select at least one position to cancel.</string>
     <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_RECOLLECT">Collect again</string>
     <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_RECOLLECT_DESC">Immediately re-creates the cancelled claim as an open position (same amount, text, role and year), e.g. after a returned direct debit. No recalculation is needed. Without the tick the claim is settled.</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP">What happens next?</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP_DUNNING">Dunning letter for bank transfer (returned debit)</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP_NONE">Claim is dropped (cancellation invoice)</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP_DESC">Dunning: the amount stays open on the invoice and the fee from the template is added; the member pays by bank transfer for this year. The dunning letter (dated today, due after the payment term) is sent under 2.1 in the bank transfer table. Collect again: new direct debit on the given date. Claim is dropped: cancellation invoice as a separate document. The invoice itself always remains unchanged.</string>
+    <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_DUNNING_NO_INVOICE">A dunning letter is only possible for items with an invoice.</string>
+    <string name="PLG_MEMBERSHIPFEE_DUNNING_CREATED">Dunning letter for invoice #VAR1# created; send it under 2.1 (bank transfer).</string>
+    <string name="PLG_MEMBERSHIPFEE_DUNNING_UPDATED">The dunning letter for invoice #VAR1# now shows the new open amount.</string>
+    <string name="PLG_MEMBERSHIPFEE_DUNNING_PDF_SHOW">Show dunning letter</string>
+    <string name="PLG_MEMBERSHIPFEE_DUNNING">Dunning letter</string>
     <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_NEW_DUEDATE">New due date</string>
     <string name="PLG_MEMBERSHIPFEE_BOOKING_CANCEL_NEW_DUEDATE_DESC">Debit date for the new collection (default: first bank business day after 14 days). The invoice keeps its number and is regenerated with this date and the new amount.</string>
     <string name="PLG_MEMBERSHIPFEE_WITH_OPEN_AMOUNT">With open amount</string>

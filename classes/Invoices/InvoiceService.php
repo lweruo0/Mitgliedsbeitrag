@@ -235,6 +235,73 @@ class InvoiceService
     }
 
     /**
+     * Mahnung nach einer Ruecklastschrift vorbereiten (docs/konzept-stornorechnungen.md, Abschnitt Ruecklastschrift):
+     * Mahnungsdatum heute, Frist nach "Zahlungsziel (Tage)", das Mitglied zahlt fuer das Jahr der Rechnung per
+     * Ueberweisung ("Verschieben", kein erneuter Lastschrifteinzug). Die Rechnung selbst bleibt unveraendert; das
+     * PDF erzeugt createDunningPdf() nach dem Speichern.
+     */
+    public function startDunning(string $invoiceNo, string $today): void
+    {
+        $invoice = InvoiceStore::find($invoiceNo);
+        if ($invoice === null) {
+            return;
+        }
+        PaymentMethodStore::set((int) $invoice['mfi_usr_id'], (int) $invoice['mfi_year'], (string) $invoice['mfi_kind'], InvoicePlanner::METHOD_MANUAL);
+        InvoiceStore::update($invoiceNo, array(
+            'mfi_dunning_date' => $today,
+            'mfi_dunning_due' => InvoicePlanner::dueDate(InvoicePlanner::METHOD_MANUAL, '', $today, $this->termDays),
+            'mfi_dunning_file' => ''
+        ));
+    }
+
+    /**
+     * PDF der Mahnung erzeugen und ablegen (Template adm_mahnung_*, Datei mahnung_<nr>.pdf).
+     *
+     * @return string Fehlermeldung, leer bei Erfolg
+     */
+    public static function createDunningPdf(string $invoiceNo): string
+    {
+        try {
+            $invoice = InvoiceStore::find($invoiceNo);
+            if ($invoice === null || (string) ($invoice['mfi_dunning_date'] ?? '') === '') {
+                return 'Keine Mahnung zu Rechnung ' . $invoiceNo;
+            }
+            $file = PdfBridge::create($invoiceNo, (string) $invoice['mfi_kind'], PdfBridge::TYPE_DUNNING);
+            InvoiceStore::update($invoiceNo, array('mfi_dunning_file' => $file));
+            return '';
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /**
+     * Beleg, der zur Zahlung gehoert (Versand in 2.1, Druckstapel): bei laufender Mahnung die Mahnung, sonst die
+     * Rechnung. Fehlt das PDF, wird es erzeugt (wenn die Bibliothek verfuegbar ist).
+     *
+     * @param array<string, mixed> $invoice Zeile aus InvoiceStore
+     * @return array{type: string, file: string, path: string} type rechnung|mahnung, path '' wenn kein PDF
+     */
+    public function paymentDocument(array $invoice): array
+    {
+        $invoiceNo = (string) $invoice['mfi_invoice_no'];
+        $kind = (string) $invoice['mfi_kind'];
+        $dunning = (string) ($invoice['mfi_dunning_date'] ?? '') !== '' && $invoice['status'] !== InvoiceStatus::PAID
+            && $invoice['status'] !== InvoiceStatus::CANCELLED;
+        $column = $dunning ? 'mfi_dunning_file' : 'mfi_pdf_file';
+        $file = (string) ($invoice[$column] ?? '');
+        $path = PdfBridge::filePath($kind, $file);
+        if ($path === '' && PdfBridge::isAvailable()) {
+            $error = $dunning ? self::createDunningPdf($invoiceNo) : $this->createPdf($invoiceNo);
+            if ($error === '') {
+                $fresh = InvoiceStore::find($invoiceNo);
+                $file = (string) ($fresh[$column] ?? '');
+                $path = PdfBridge::filePath($kind, $file);
+            }
+        }
+        return array('type' => $dunning ? PdfBridge::TYPE_DUNNING : PdfBridge::TYPE_INVOICE, 'file' => $file, 'path' => $path);
+    }
+
+    /**
      * PDF einer Stornorechnung erzeugen und ablegen (Template adm_storno_*).
      *
      * @return string Fehlermeldung, leer bei Erfolg

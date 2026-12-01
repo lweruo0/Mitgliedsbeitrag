@@ -67,8 +67,13 @@ final class InvoicePdfData
             if ($position['mfb_rol_id'] !== null && isset($oneTimeRoles[(int) $position['mfb_rol_id']])) {
                 $admission = true;
             }
+            $label = (string) $position['mfb_rol_name'];
+            if (str_starts_with((string) ($position['mfb_import_ref'] ?? ''), BookingService::WAIVE_REF_PREFIX)) {
+                // Nachlass: ohne Grund in Klammern ("Nachlass auf X (Kulanz)" -> "Nachlass auf X"), passt in eine Zeile
+                $label = (string) preg_replace('/\s*\([^()]*\)$/u', '', $label);
+            }
             $entry = array(
-                'label' => (string) $position['mfb_rol_name'],
+                'label' => $label,
                 'text' => (string) $position['mfb_text'],
                 'amount' => (float) $position['mfb_amount'],
                 'status' => (string) $position['mfb_status'],
@@ -116,6 +121,9 @@ final class InvoicePdfData
             'cancel_reason' => $invoice['status'] === InvoiceStatus::CANCELLED ? $cancelReason : '',
             'dunning_date' => (string) ($invoice['mfi_dunning_date'] ?? ''),
             'dunning_due' => (string) ($invoice['mfi_dunning_due'] ?? ''),
+            // Mahnung nach Ruecklastschrift: eine Lastschrift dieser Rechnung ging zurueck (Text der Mahnung)
+            'return_debit' => count(array_filter($invoicePositions, static fn (array $position): bool =>
+                $position['mfb_status'] === BookingStore::STATUS_CANCELLED && (string) $position['mfb_storno_reason'] === 'Rücklastschrift')) > 0,
             'admission' => $admission,
             'recipient' => array(
                 'salutation' => $gender === 2 ? 'Frau' : ($gender === 1 ? 'Herr' : ''),
@@ -195,7 +203,16 @@ final class InvoicePdfData
             $items = array();
             foreach ($positions as $position) {
                 if ((string) ($position['mfb_cancel_no'] ?? '') === $number) {
-                    $items[] = array('label' => (string) $position['mfb_rol_name'], 'amount' => (float) $position['mfb_amount']);
+                    // Betrag, um den die Rechnung sinkt (das Template zeigt ihn negativ): eine stornierte Position mit
+                    // ihrem Betrag, ein Nachlass (nicht storniert, negativ) mit umgekehrtem Vorzeichen
+                    $amount = (float) $position['mfb_amount'];
+                    $cancelled = $position['mfb_status'] === BookingStore::STATUS_CANCELLED;
+                    $label = (string) $position['mfb_rol_name'];
+                    if (!$cancelled) {
+                        // Nachlass: der Grund steht schon in der Stornorechnung ("Nachlass auf X (Kulanz)" -> "Nachlass auf X")
+                        $label = (string) preg_replace('/\s*\([^()]*\)$/u', '', $label);
+                    }
+                    $items[] = array('label' => $label, 'amount' => $cancelled ? $amount : -$amount);
                 }
             }
             $result[$number] = array(

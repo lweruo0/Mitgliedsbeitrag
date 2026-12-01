@@ -18,11 +18,28 @@ WordPress-Seite abrufen können; dort müssen Rechnung und Storno eindeutig nebe
   endgültig storniert werden (`CancellationPlanner::plan()`):
   - Storno in der Buchungshistorie bzw. Einzugsübersicht (`BookingService::cancel()`),
   - „Erlassen“ einer ganzen Position (`waive()` mit Restbetrag 0): Position und ihre bisherigen Nachlässe,
+  - „Reduzieren“ (Nachlass): Stornorechnung über den erlassenen Betrag; die negative Nachlass-Position trägt die
+    Stornonummer,
   - „Nachlass zurücknehmen“: Stornorechnung über den negativen Nachlass (der Betrag steigt wieder).
 - **Keine** Stornorechnung bekommen: Positionen ohne Rechnungsnummer, Positionen mit **„Erneut einziehen“** (die
   Forderung bleibt auf derselben Rechnung), Positionen, die schon auf einer Stornorechnung stehen.
-- Die **Rechnung bleibt unverändert**. Ihr PDF wird nur noch neu erzeugt, wenn sie neue Positionen bekommt (erneuter
-  Einzug, Rücklastschriftgebühr, Reduzieren per Nachlass), nicht mehr bei einem reinen Storno.
+- Die **Rechnung bleibt unverändert**. Ihr PDF entsteht beim Erstellen der Rechnung; neu erzeugen nur noch
+  Administratoren („neu erzeugen“, z. B. nach einem Layoutfehler).
+
+## Rücklastschrift: Mahnung zur Überweisung
+
+Ablauf des Vereins: Nach einer Rücklastschrift bekommt das Mitglied eine Mahnung mit Originalbetrag und
+Rücklastschriftgebühr und zahlt per Überweisung. Im Storno-Formular „Wie geht es weiter?“:
+
+| Auswahl | Wirkung |
+|---|---|
+| **Mahnung zur Überweisung** (Standard bei Grund „Rücklastschrift“, nur mit Rechnung) | Positionen der Lastschrift storniert und sofort wieder offen auf dieselbe Rechnung, Gebühr aus der Vorlage ebenfalls; das Mitglied zahlt für das Jahr per Überweisung (`PaymentMethodStore`, wie „Verschieben“); `mfi_dunning_date` = heute, `mfi_dunning_due` = heute + „Zahlungsziel (Tage)“; PDF `mahnung_<nr>.pdf` (Template `adm_mahnung_*`) |
+| Erneut per Lastschrift einziehen | wie bisher (neuer Einzugstag an der Rechnung); kein neues Rechnungs-PDF, die Ankündigung erfolgt über die Vorabinformation |
+| Forderung entfällt | Stornorechnung |
+
+Versand: 2.1 Rechnungen versenden, Tabelle Überweisung; bei laufender Mahnung hängt die Mail die **Mahnung** statt der
+Rechnung an (`InvoiceService::paymentDocument()`), die Spalte Fälligkeit zeigt die Mahnfrist, der Druckstapel nimmt
+ebenfalls die Mahnung. Platzhalter für den Mailtext: `#dunning_date#`, `#dunning_due#`.
 - Der Status der Rechnung wird weiter aus den Positionen berechnet (`InvoiceStatus`); ganz stornierte Rechnungen
   zeigen als PDF die ausgestellte Rechnung, die Storno-Fassung `_storniert` gibt es nur noch für alte Rechnungen ohne
   Stornorechnung.
@@ -43,7 +60,8 @@ WordPress-Seite abrufen können; dort müssen Rechnung und Storno eindeutig nebe
 ## Offen
 
 - Versand der Stornorechnung per E-Mail (Vorlage, Platzhalter) und Druckstapel.
-- Rücklastschriftgebühr und Nachlass verändern die Rechnung weiterhin (neues PDF mit gleicher Nummer); sauberer wäre
-  eine Nachforderung als eigene Rechnung.
+- Eigene Mail-Vorlage „Mahnung“ (heute: Vorlage „Rechnung“ mit Mahnung als Anhang).
+- „Nachlass zurücknehmen“ erzeugt eine Stornorechnung mit positivem Betrag; deren Text („erstatten wir“) passt dort
+  nur bedingt.
 - Rechnungen und Stornorechnungen für Mitglieder auf der WordPress-Seite (API über `wpusersync`, kurzlebige Links).
 - Buchhaltung: Stornorechnungen als Beleg übernehmen.

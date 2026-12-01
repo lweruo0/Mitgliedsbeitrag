@@ -40,6 +40,7 @@ try {
 
     $getNr = admFuncVariableIsValid($_GET, 'nr', 'string');
     $getStorno = admFuncVariableIsValid($_GET, 'storno', 'string');
+    $getDunning = admFuncVariableIsValid($_GET, 'mahnung', 'bool');
     $getMode = admFuncVariableIsValid($_GET, 'mode', 'string', array('defaultValue' => 'show', 'validValues' => array('show', 'regenerate')));
     $getDownload = admFuncVariableIsValid($_GET, 'download', 'bool');
 
@@ -90,8 +91,28 @@ try {
     if ($getStorno === '') {
         $fileName = (string) ($cancelled ? ($invoice['mfi_cancel_file'] ?? '') : ($invoice['mfi_pdf_file'] ?? ''));
     }
+    // Mahnung (nach Ruecklastschrift): mahnung=1
+    if ($getStorno === '' && $getDunning) {
+        if ((string) ($invoice['mfi_dunning_date'] ?? '') === '') {
+            throw new Exception('SYS_INVALID_PAGE_VIEW');
+        }
+        $fileName = $getMode === 'regenerate' ? '' : (string) ($invoice['mfi_dunning_file'] ?? '');
+        if ($getMode === 'regenerate') {
+            if (!$gCurrentUser->isAdministrator()) {
+                throw new Exception('SYS_NO_RIGHTS');
+            }
+            SecurityUtils::validateCsrfToken((string) ($_GET['adm_csrf_token'] ?? ''));
+        }
+        if ($fileName === '' || PdfBridge::filePath($kind, $fileName) === '') {
+            $error = InvoiceService::createDunningPdf($getNr);
+            if ($error !== '') {
+                throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($getNr, $error)));
+            }
+            $fileName = (string) (InvoiceStore::find($getNr)['mfi_dunning_file'] ?? '');
+        }
+    }
 
-    if ($getStorno === '' && $getMode === 'regenerate') {
+    if ($getStorno === '' && !$getDunning && $getMode === 'regenerate') {
         if (!$gCurrentUser->isAdministrator()) {
             throw new Exception('SYS_NO_RIGHTS');
         }
@@ -99,7 +120,7 @@ try {
         $fileName = '';
     }
 
-    if ($getStorno === '' && ($fileName === '' || PdfBridge::filePath($kind, $fileName) === '')) {
+    if ($getStorno === '' && !$getDunning && ($fileName === '' || PdfBridge::filePath($kind, $fileName) === '')) {
         $error = $service->createPdf($getNr);
         if ($error !== '') {
             throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($getNr, $error)));

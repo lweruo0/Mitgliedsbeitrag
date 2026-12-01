@@ -235,7 +235,8 @@ foreach (InvoiceStore::search(array('kind' => $mfScope->key())) as $invoice) {
         'dunning' => (string) ($invoice['mfi_dunning_date'] ?? ''),
         // mit Stornorechnung bleibt die ausgestellte Rechnung der Beleg; die Storno-Fassung nur noch ohne (vor 7.0.0)
         'pdf' => (string) ($status === InvoiceStatus::CANCELLED && count($stornos) === 0 ? ($invoice['mfi_cancel_file'] ?? '') : ($invoice['mfi_pdf_file'] ?? '')),
-        'stornos' => $stornos
+        'stornos' => $stornos,
+        'dunning_due' => (string) ($invoice['mfi_dunning_due'] ?? '')
     );
 }
 foreach (BookingStore::getByUsers(array(), array(BookingStore::STATUS_OPEN)) as $usrId => $positions) {
@@ -784,6 +785,11 @@ foreach ($rows as $index => $row) {
             $pdfCell .= ' <a class="admidio-icon-link" href="' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/invoice_file.php',
                 array('nr' => $row['invoice_no'], 'mode' => 'regenerate', 'adm_csrf_token' => $gCurrentSession->getCsrfToken())) . '" target="_blank" rel="noopener"><i class="bi bi-arrow-clockwise" title="'
                 . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_REGENERATE') . '"></i></a>';
+        }
+        if (($row['dunning'] ?? '') !== '') {
+            $pdfCell .= '<br/><small><a class="text-nowrap" href="' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/invoice_file.php',
+                array('nr' => $row['invoice_no'], 'mahnung' => 1)) . '" target="_blank" rel="noopener" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_DUNNING_PDF_SHOW') . '">'
+                . '<i class="bi bi-file-earmark-excel"></i> ' . $gL10n->get('PLG_MEMBERSHIPFEE_DUNNING') . ' ' . mf_format_date($row['dunning']) . '</a></small>';
         }
         foreach ($row['stornos'] ?? array() as $cancelNo) {
             $pdfCell .= '<br/><small>' . mf_cancellation_link($cancelNo, true) . '</small>';

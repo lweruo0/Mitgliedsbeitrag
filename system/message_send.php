@@ -151,13 +151,8 @@ foreach ($mailToArray as $userId => $usfUuid )
         $invoice = mf_current_invoice((int) $userId, $mfScope);
         if ($invoice !== null)
         {
-            $fileName = (string) ($invoice['mfi_pdf_file'] ?? '');
-            $invoicePath = \Plugins\MembershipFee\classes\Invoices\PdfBridge::filePath((string) $invoice['mfi_kind'], $fileName);
-            if ($invoicePath === '' && $invoiceService->createPdf((string) $invoice['mfi_invoice_no']) === '')
-            {
-                $invoice = \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find((string) $invoice['mfi_invoice_no']);
-                $invoicePath = \Plugins\MembershipFee\classes\Invoices\PdfBridge::filePath((string) $invoice['mfi_kind'], (string) ($invoice['mfi_pdf_file'] ?? ''));
-            }
+            // laufende Mahnung (nach Ruecklastschrift): die Mahnung statt der Rechnung anhaengen
+            $invoicePath = $invoiceService->paymentDocument($invoice)['path'];
         }
         // Rechnungsmail ohne Rechnung wird nicht verschickt; die Vorabinformation geht auch ohne Anhang
         if ($postMailContext === 'bill' && $invoicePath === '')

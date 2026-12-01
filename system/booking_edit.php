@@ -202,14 +202,9 @@ try {
                         throw new Exception($invalid->getMessage());
                     }
                     $gDb->endTransaction();
-                    // ganz erlassen oder Nachlass zurueckgenommen: Stornorechnung, die Rechnung bleibt unveraendert
+                    // erlassen, reduziert oder Nachlass zurueckgenommen: Stornorechnung, die Rechnung bleibt unveraendert
                     $message .= mf_cancellation_pdfs($bookingService->lastCancellations());
-                    // reduziert: Rechnung mit dem neuen Betrag (Nummer bleibt)
-                    if ($invoiceNo !== '' && count($bookingService->lastCancellations()) === 0 && \Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
-                        $invoiceScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::forSource((string) $position['mfb_source'], (int) $gCurrentOrgId);
-                        $pdfError = (new \Plugins\MembershipFee\classes\Invoices\InvoiceService($pPreferences->config, $invoiceScope))->createPdf($invoiceNo);
-                        $message .= $pdfError === '' ? ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_PDF', array($invoiceNo)) : ' ' . $pdfError;
-                    }
+                    $message .= mf_refresh_dunning($invoiceNo);
                     break;
                 }
                 $date = mf_parse_date((string) ($_POST['storno_date'] ?? ''));
@@ -219,9 +214,19 @@ try {
                 $reasons = array('Rücklastschrift', 'Korrektur', 'Sonstiges');
                 $reason = in_array($_POST['storno_reason'] ?? '', $reasons, true) ? $_POST['storno_reason'] : 'Sonstiges';
                 $template = (isset($_POST['storno_template']) && $_POST['storno_template'] !== '') ? (int) $_POST['storno_template'] : null;
+                // Wie geht es weiter? dunning = Mahnung zur Ueberweisung (Forderung und Gebuehr bleiben auf der Rechnung),
+                // recollect = erneut per Lastschrift, none = Forderung entfaellt (Stornorechnung)
+                $followup = (string) ($_POST['storno_followup'] ?? (isset($_POST['storno_recollect']) ? 'recollect' : 'none'));
+                if (!in_array($followup, array('dunning', 'recollect', 'none'), true)) {
+                    $followup = 'none';
+                }
+                $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
+                if ($followup === 'dunning' && $invoiceNo === '') {
+                    throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_DUNNING_NO_INVOICE'));
+                }
                 $gDb->startTransaction();
                 $newDueDate = '';
-                if (isset($_POST['storno_recollect'])) {
+                if ($followup === 'recollect') {
                     // erneuter Einzug braucht ein Einzugsdatum, sonst taucht das Mitglied weder in 2.1 noch in 3.0 auf
                     $newDueDate = mf_parse_date((string) ($_POST['storno_duedate'] ?? ''));
                     if ($newDueDate === '') {
@@ -246,22 +251,29 @@ try {
                     throw new Exception($gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_NONE_SELECTED'));
                 }
                 $message = $bookingService->cancel((int) $position['mfb_id'], $date, $reason, trim((string) ($_POST['storno_comment'] ?? '')), false, $template, $wholeDebit,
-                    isset($_POST['storno_recollect']), $newDueDate, $positionIds);
-                // Rechnung bleibt dieselbe: den neuen Einzugstag setzt cancel() an der Rechnung, hier das PDF mit dem
-                // neuen Stand (z. B. inkl. Ruecklastschriftgebuehr)
-                $invoiceNo = (string) ($position['mfb_invoice_no'] ?? '');
-                $invoice = $invoiceNo !== '' ? \Plugins\MembershipFee\classes\Invoices\InvoiceStore::find($invoiceNo) : null;
+                    $followup !== 'none', $newDueDate, $positionIds);
+                // Die Rechnung bleibt unveraendert (kein neues PDF): erneut eingezogene Positionen und eine Gebuehr
+                // bleiben bzw. kommen auf dieselbe Rechnungsnummer; mitgeteilt wird das ueber die Mahnung bzw. bei
+                // erneuter Lastschrift ueber die Vorabinformation (docs/konzept-stornorechnungen.md)
+                $invoiceScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::forSource((string) $position['mfb_source'], (int) $gCurrentOrgId);
+                $invoiceService = new \Plugins\MembershipFee\classes\Invoices\InvoiceService($pPreferences->config, $invoiceScope);
+                if ($followup === 'dunning') {
+                    $invoiceService->startDunning($invoiceNo, DATE_NOW);
+                }
                 $gDb->endTransaction();
-                // endgueltig stornierte Positionen: Stornorechnung als eigener Beleg (docs/konzept-stornorechnungen.md)
+                // endgueltig stornierte Positionen: Stornorechnung als eigener Beleg
                 $message .= mf_cancellation_pdfs($bookingService->lastCancellations());
-                // die Rechnung selbst nur neu erzeugen, wenn sie neue Positionen bekommen hat (erneuter Einzug, Gebuehr);
-                // ein reines Storno aendert den ausgestellten Beleg nicht
-                $invoiceGrew = isset($_POST['storno_recollect']) || $template !== null;
-                if ($invoice !== null && $invoiceGrew && $invoice['status'] !== \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::CANCELLED
-                    && \Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
-                    $invoiceScope = \Plugins\MembershipFee\classes\Bookings\CollectionScope::forSource((string) $position['mfb_source'], (int) $gCurrentOrgId);
-                    $pdfError = (new \Plugins\MembershipFee\classes\Invoices\InvoiceService($pPreferences->config, $invoiceScope))->createPdf($invoiceNo);
-                    $message .= $pdfError === '' ? ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_WAIVE_PDF', array($invoiceNo)) : ' ' . $pdfError;
+                if ($followup !== 'dunning') {
+                    $message .= mf_refresh_dunning($invoiceNo);
+                }
+                if ($followup === 'dunning') {
+                    $message .= ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_DUNNING_CREATED', array($invoiceNo));
+                    if (\Plugins\MembershipFee\classes\Invoices\PdfBridge::isAvailable()) {
+                        $pdfError = \Plugins\MembershipFee\classes\Invoices\InvoiceService::createDunningPdf($invoiceNo);
+                        if ($pdfError !== '') {
+                            $message .= ' ' . $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_PDF_ERROR', array($invoiceNo, $pdfError));
+                        }
+                    }
                 }
                 break;
         }
@@ -496,26 +508,39 @@ try {
                     $("#storno_whole_debit").change(function() { stornoPositionsToggle(false); });
                     stornoPositionsToggle(true);', true);
             }
-            $form->addCheckbox('storno_recollect', $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_RECOLLECT'), true, array(
-                'helpTextId' => 'PLG_MEMBERSHIPFEE_BOOKING_CANCEL_RECOLLECT_DESC'
+            // Wie geht es nach dem Storno weiter? (docs/konzept-stornorechnungen.md)
+            $hasInvoice = (string) ($position['mfb_invoice_no'] ?? '') !== '';
+            $followups = array();
+            if ($hasInvoice) {
+                $followups['dunning'] = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP_DUNNING');
+            }
+            $followups['recollect'] = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_RECOLLECT');
+            $followups['none'] = $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP_NONE');
+            $form->addSelectBox('storno_followup', $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP'), $followups, array(
+                'defaultValue' => $hasInvoice ? 'dunning' : 'recollect',
+                'showContextDependentFirstEntry' => false,
+                'helpTextId' => 'PLG_MEMBERSHIPFEE_BOOKING_CANCEL_FOLLOWUP_DESC'
             ));
             $form->addInput('storno_duedate', $gL10n->get('PLG_MEMBERSHIPFEE_BOOKING_CANCEL_NEW_DUEDATE'),
                 mf_next_valid_duedate(date('Y-m-d', (int) strtotime(DATE_NOW . ' +14 days'))), array(
                 'type' => 'date',
                 'helpTextId' => 'PLG_MEMBERSHIPFEE_BOOKING_CANCEL_NEW_DUEDATE_DESC'
             ));
-            // "Erneut einziehen" passt zur Ruecklastschrift; bei Korrektur/Sonstiges abwaehlen
+            // Ruecklastschrift: Mahnung zur Ueberweisung (mit Rechnung) bzw. erneuter Einzug; Korrektur/Sonstiges: Forderung
+            // entfaellt. Das Einzugsdatum braucht nur der erneute Einzug; die Gebuehrenvorlage nur Mahnung/erneuter Einzug.
             $page->addJavascript('
-                function stornoRecollectToggle() {
-                    var on = $("#storno_recollect").prop("checked");
-                    $("#storno_duedate").prop("disabled", !on); $("#storno_duedate_group").toggle(on);
+                function stornoFollowupToggle() {
+                    var value = $("#storno_followup").val();
+                    $("#storno_duedate").prop("disabled", value !== "recollect"); $("#storno_duedate_group").toggle(value === "recollect");
+                    $("#storno_template_group").toggle(value !== "none");
+                    if (value === "none") { $("#storno_template").val("").trigger("change"); }
                 }
                 $("#storno_reason").change(function() {
-                    $("#storno_recollect").prop("checked", $(this).val() === "Rücklastschrift");
-                    stornoRecollectToggle();
+                    var bounce = $(this).val() === "Rücklastschrift";
+                    $("#storno_followup").val(bounce ? (' . ($hasInvoice ? '"dunning"' : '"recollect"') . ') : "none").trigger("change");
                 });
-                $("#storno_recollect").change(stornoRecollectToggle);
-                stornoRecollectToggle();', true);
+                $("#storno_followup").change(stornoFollowupToggle);
+                stornoFollowupToggle();', true);
             $templates = $bookingService->getTemplates();
             if (count($templates) > 0) {
                 $entries = array();
