@@ -9,6 +9,7 @@ parameters:
         - classes/Checks/OldOpenPositionsCheck.php
         - classes/Invoices/CancellationPlanner.php
         - classes/Invoices/InvoiceNumber.php
+        - classes/Invoices/MemberInvoicesApi.php
         - classes/Work
     bootstrapFiles:
         - tests/bootstrap.php
