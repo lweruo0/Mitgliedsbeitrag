@@ -92,7 +92,18 @@ $getMethod = admFuncVariableIsValid($_GET, 'method', 'string', array(
 if (strpos($gNavigation->getUrl(), 'pre_notification.php') === false) {
     $_SESSION['pMembershipFee']['checkedArray'] = array();
     $_SESSION['pMembershipFee']['mailArray'] = array();
+    $_SESSION['pMembershipFee']['sentFilter'] = 'all';
 }
+// Filter Versand (beide Tabellen): all, open = noch nicht versendet, done = versendet; bleibt in der Sitzung, damit
+// „Alle auswählen“ und Versand dieselben Mitglieder sehen wie die Tabelle
+$getSent = admFuncVariableIsValid($_GET, 'sent', 'string', array(
+    'defaultValue' => '',
+    'validValues' => array('', 'all', 'open', 'done')
+));
+if ($getSent !== '') {
+    $_SESSION['pMembershipFee']['sentFilter'] = $getSent;
+}
+$sentFilter = (string) ($_SESSION['pMembershipFee']['sentFilter'] ?? 'all');
 
 /**
  * Lastschriften des gewaehlten Jahres fuer die Tabelle SEPA-Einzug (ab 7.0.0 aus Rechnungen und Buchungshistorie):
@@ -131,7 +142,7 @@ $prenotCollections = static function () use ($gDb, $gCurrentOrgId, $mfScope): ar
  *
  * @return array{0:string, 1:array<int, mixed>}
  */
-$prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrgId, $mfScope, $getDueDate, $prenotCollections): array {
+$prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrgId, $mfScope, $getDueDate, $prenotCollections, $sentFilter): array {
     // Lastschrift-Zahler: Mitglieder mit Lastschrift im gewaehlten Jahr (ggf. nur zum gewaehlten Einzugsdatum)
     $collectionIds = array();
     foreach ($prenotCollections() as $usrId => $collection) {
@@ -159,6 +170,23 @@ $prenotSql = static function (string $method) use ($gProfileFields, $gCurrentOrg
          AND mandatedate.usd_value IS NOT NULL
          AND mandateid.usd_value IS NOT NULL
          AND ' . $memberCondition;
+    }
+
+    // Filter Versand: Mitglieder, deren aktuelle Rechnung (bzw. laufende Mahnung) schon versendet ist
+    if ($sentFilter === 'open' || $sentFilter === 'done') {
+        $sentIds = array();
+        foreach (\Plugins\MembershipFee\classes\Invoices\InvoiceStore::search(array('kind' => $mfScope->key())) as $invoice) {
+            $current = mf_current_invoice((int) $invoice['mfi_usr_id'], $mfScope);
+            if ($current !== null && mf_invoice_dispatch($current)['done']) {
+                $sentIds[(int) $current['mfi_usr_id']] = true;
+            }
+        }
+        $ids = implode(',', array_keys($sentIds));
+        if ($sentFilter === 'done') {
+            $methodCondition .= $ids !== '' ? ' AND usr_id IN (' . $ids . ')' : ' AND 1 = 0';
+        } elseif ($ids !== '') {
+            $methodCondition .= ' AND usr_id NOT IN (' . $ids . ')';
+        }
     }
 
     $sql = 'SELECT DISTINCT usr_id, usr_uuid, last_name.usd_value AS last_name, first_name.usd_value AS first_name, birthday.usd_value AS birthday,
@@ -484,8 +512,12 @@ if ($getMode === 'print_check' || $getMode === 'print') {
 
         function mfPrenotReload() {
             var duedate = $("#duedate").val() || 0;
-            window.location.replace("' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/pre_notification.php') . '?duedate=" + duedate);
+            window.location.replace("' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/pre_notification.php') . '?duedate=" + duedate + "&sent=" + ($("#sent").val() || "all"));
         }
+
+        $("#sent").change(function () {
+            mfPrenotReload();
+        });
 
         // Schaltflaechen „Alle auswählen“ / „Alle abwählen“ je Tabelle
         $(".mf-prenot-all").click(function(){
@@ -509,7 +541,7 @@ if ($getMode === 'print_check' || $getMode === 'print') {
 
         $("#duedate").change(function () {
             if($(this).val().length > 0) {
-                window.location.replace("' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/pre_notification.php') . '?duedate=" + $(this).val());
+                window.location.replace("' . SecurityUtils::encodeUrl(ADMIDIO_URL . FOLDER_PLUGINS . PLUGIN_FOLDER . '/system/pre_notification.php') . '?duedate=" + $(this).val() + "&sent=" + ($("#sent").val() || "all"));
             }
         });
 
@@ -551,6 +583,17 @@ if ($getMode === 'print_check' || $getMode === 'print') {
         $form->addSelectBox('duedate', $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_DUEDATE_FILTER'), $selectBoxEntries, array(
             'defaultValue' => $getDueDate,
             'helpTextId' => 'PLG_MEMBERSHIPFEE_FILTER_DESC',
+            'showContextDependentFirstEntry' => false
+        ));
+
+        // Versand (beide Tabellen): zum Nachsenden nur die noch nicht versendeten zeigen
+        $form->addSelectBox('sent', $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_SENT_FILTER'), array(
+            'all' => '- ' . $gL10n->get('PLG_MEMBERSHIPFEE_SHOW_ALL') . ' -',
+            'open' => $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_SENT_OPEN'),
+            'done' => $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_SENT_DONE')
+        ), array(
+            'defaultValue' => $sentFilter,
+            'helpTextId' => 'PLG_MEMBERSHIPFEE_DISPATCH_SENT_FILTER_DESC',
             'showContextDependentFirstEntry' => false
         ));
 
@@ -597,6 +640,7 @@ if ($getMode === 'print_check' || $getMode === 'print') {
                 $gL10n->get('SYS_EMAIL'),
                 $gL10n->get('PLG_MEMBERSHIPFEE_MANDATEID'),
                 $gL10n->get('PLG_MEMBERSHIPFEE_INVOICE_EXPORT_NO'),
+                $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_SENT'),
                 $gL10n->get('PLG_MEMBERSHIPFEE_PAYMETHOD_MOVE')
             );
 
@@ -612,6 +656,7 @@ if ($getMode === 'print_check' || $getMode === 'print') {
                 'center',
                 'left',
                 'center',
+                'left',
                 'left',
                 'left',
                 'left',
@@ -794,6 +839,7 @@ if ($getMode === 'print_check' || $getMode === 'print') {
                     $email,
                     $htmlMandateID,
                     $currentInvoice !== null ? SecurityUtils::encodeHTML((string) $currentInvoice['mfi_invoice_no']) : '&nbsp;',
+                    $currentInvoice !== null ? mf_invoice_dispatch_html($currentInvoice) : '&nbsp;',
                     // Verschieben nur mit Rechnung (Beitragsjahr der Rechnung)
                     $currentInvoice !== null ? mf_paymethod_move_button((int) $usr['usr_id'], (int) $currentInvoice['mfi_year'],
                         $method === 'sepa' ? 'SEPA' : 'MAN', InvoicePlanner::method((string) $usr['iban'], (string) $usr['mandateid']), (string) $currentInvoice['status']) : ''

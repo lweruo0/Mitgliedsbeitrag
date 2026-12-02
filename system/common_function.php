@@ -2213,6 +2213,56 @@ function mf_mail_template_text(string $name): string
 }
 
 /**
+ * Versandstand einer Rechnung (2.1 Rechnungen versenden): letzter Versand per E-Mail bzw. als Druck. Bei laufender
+ * Mahnung zaehlt nur ein Versand ab dem Mahndatum (dann geht die Mahnung raus, nicht mehr die Rechnung).
+ *
+ * @param array<string, mixed> $invoice Zeile aus InvoiceStore
+ * @return array{mail: string, print: string, dunning: bool, done: bool} mail/print Y-m-d H:i:s oder ''
+ */
+function mf_invoice_dispatch(array $invoice): array
+{
+    $dunning = (string) ($invoice['mfi_dunning_date'] ?? '') !== ''
+        && ($invoice['status'] ?? '') === \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN;
+    $since = $dunning ? (string) $invoice['mfi_dunning_date'] : '';
+    $result = array('mail' => '', 'print' => '', 'dunning' => $dunning, 'done' => false);
+    foreach (array('mail' => 'mfi_sent_mail', 'print' => 'mfi_sent_print') as $key => $column) {
+        $value = (string) ($invoice[$column] ?? '');
+        if ($value !== '' && substr($value, 0, 10) >= $since) {
+            $result[$key] = $value;
+        }
+    }
+    $result['done'] = $result['mail'] !== '' || $result['print'] !== '';
+    return $result;
+}
+
+/**
+ * Spalte „Versendet“ in 2.1: Datum je Weg (E-Mail, Druck), bei laufender Mahnung mit Hinweis.
+ *
+ * @param array<string, mixed> $invoice Zeile aus InvoiceStore
+ */
+function mf_invoice_dispatch_html(array $invoice): string
+{
+    global $gL10n;
+
+    $state = mf_invoice_dispatch($invoice);
+    $parts = array();
+    if ($state['mail'] !== '') {
+        $parts[] = '<span class="text-nowrap" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_SENT_MAIL') . '"><i class="bi bi-envelope-check"></i> '
+            . mf_format_date(substr($state['mail'], 0, 10)) . '</span>';
+    }
+    if ($state['print'] !== '') {
+        $parts[] = '<span class="text-nowrap" title="' . $gL10n->get('PLG_MEMBERSHIPFEE_DISPATCH_SENT_PRINT') . '"><i class="bi bi-printer"></i> '
+            . mf_format_date(substr($state['print'], 0, 10)) . '</span>';
+    }
+    if (count($parts) === 0) {
+        $parts[] = '<span class="text-danger">' . $gL10n->get($state['dunning'] ? 'PLG_MEMBERSHIPFEE_DISPATCH_SENT_DUNNING_NONE' : 'PLG_MEMBERSHIPFEE_DISPATCH_SENT_NONE') . '</span>';
+    } elseif ($state['dunning']) {
+        $parts[] = '<span class="small text-muted">' . $gL10n->get('PLG_MEMBERSHIPFEE_DUNNING') . '</span>';
+    }
+    return implode('<br />', $parts);
+}
+
+/**
  * Laeuft zur aktuellen Rechnung des Mitglieds eine Mahnung (nach Ruecklastschrift, noch nicht bezahlt)?
  */
 function mf_dunning_running(int $usrId, CollectionScope $scope): bool

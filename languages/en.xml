@@ -983,4 +983,13 @@
     <string name="PLG_MEMBERSHIPFEE_EMAIL_MIXED_DUNNING">The selected members include #VAR1# with a running dunning and #VAR2# without. Dunning letters and invoices have their own texts: please send them separately (first select only the members with a dunning).</string>
     <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING">#subject# Dunning letter for invoice #invoice_no# membership fee\n#content# Dear member,\n\nthe direct debit for invoice #invoice_no# of #invoice_date# could not be collected. Please find attached the dunning letter of #dunning_date#.\n\nPlease transfer the open amount of #dunning_amount# (invoice amount and return debit fee) by #dunning_due#, quoting the invoice number, to our account:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nYou can also download the dunning letter here:\n#dunning_link#\n\nKind regards\n#organization_long_name#</string>
     <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING_AD">#subject# Dunning letter for invoice #invoice_no# work service\n#content# Dear member,\n\nthe direct debit for invoice #invoice_no# of #invoice_date# for work hours not performed could not be collected. Please find attached the dunning letter of #dunning_date#.\n\nPlease transfer the open amount of #dunning_amount# (invoice amount and return debit fee) by #dunning_due#, quoting the invoice number, to our account:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nYou can also download the dunning letter here:\n#dunning_link#\n\nKind regards\n#organization_long_name#</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT">Sent</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_FILTER">Dispatch</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_OPEN">not sent yet</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_DONE">sent</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_FILTER_DESC">Applies to both tables. "not sent yet" shows members whose invoice was neither sent by e-mail (with attachment) nor output as print PDF/ZIP; with a running dunning only a dispatch from the dunning date counts. To resend: filter, "Select all", send.</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_MAIL">sent by e-mail</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_PRINT">output as print PDF/ZIP</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_NONE">not sent</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_DUNNING_NONE">dunning not sent</string>
 </resources>

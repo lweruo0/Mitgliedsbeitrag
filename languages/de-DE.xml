@@ -983,4 +983,13 @@
     <string name="PLG_MEMBERSHIPFEE_EMAIL_MIXED_DUNNING">Unter den markierten Mitgliedern sind #VAR1# mit laufender Mahnung und #VAR2# ohne. Mahnungen und Rechnungen haben eigene Texte: bitte getrennt versenden (zuerst nur die Mitglieder mit Mahnung markieren).</string>
     <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING">#subject# Mahnung zu Rechnung #invoice_no# Mitgliedsbeitrag\n#content# Sehr geehrtes Mitglied,\n\ndie Lastschrift zur Rechnung #invoice_no# vom #invoice_date# konnte nicht eingelöst werden. Anbei erhalten Sie die Mahnung vom #dunning_date#.\n\nBitte überweisen Sie den offenen Betrag von #dunning_amount# (Rechnungsbetrag und Rücklastschriftgebühr) bis zum #dunning_due# unter Angabe der Rechnungsnummer auf unser Konto:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nSie können die Mahnung auch hier abrufen:\n#dunning_link#\n\nMit freundlichen Grüßen\n#organization_long_name#</string>
     <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING_AD">#subject# Mahnung zu Rechnung #invoice_no# Ersatzbeitrag Arbeitsdienst\n#content# Sehr geehrtes Mitglied,\n\ndie Lastschrift zur Rechnung #invoice_no# vom #invoice_date# für nicht geleistete Arbeitsstunden konnte nicht eingelöst werden. Anbei erhalten Sie die Mahnung vom #dunning_date#.\n\nBitte überweisen Sie den offenen Betrag von #dunning_amount# (Rechnungsbetrag und Rücklastschriftgebühr) bis zum #dunning_due# unter Angabe der Rechnungsnummer auf unser Konto:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nSie können die Mahnung auch hier abrufen:\n#dunning_link#\n\nMit freundlichen Grüßen\n#organization_long_name#</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT">Versendet</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_FILTER">Versand</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_OPEN">noch nicht versendet</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_DONE">versendet</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_FILTER_DESC">Gilt für beide Tabellen. „noch nicht versendet“ zeigt Mitglieder, deren Rechnung weder per E-Mail (mit Anhang) noch als Druck-PDF/ZIP versendet wurde; bei laufender Mahnung zählt nur ein Versand ab dem Mahndatum. Zum Nachsenden: filtern, „Alle auswählen“, versenden.</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_MAIL">per E-Mail versendet</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_PRINT">als Druck-PDF/ZIP ausgegeben</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_NONE">nicht versendet</string>
+    <string name="PLG_MEMBERSHIPFEE_DISPATCH_SENT_DUNNING_NONE">Mahnung nicht versendet</string>
 </resources>
