@@ -152,7 +152,9 @@ foreach ($mailToArray as $userId => $usfUuid )
         if ($invoice !== null)
         {
             // laufende Mahnung (nach Ruecklastschrift): die Mahnung statt der Rechnung anhaengen
-            $invoicePath = $invoiceService->paymentDocument($invoice)['path'];
+            $paymentDocument = $invoiceService->paymentDocument($invoice);
+            $invoicePath = $paymentDocument['path'];
+            $attachmentName = ($paymentDocument['type'] === \Plugins\MembershipFee\classes\Invoices\PdfBridge::TYPE_DUNNING ? 'Mahnung_' : 'Rechnung_') . $invoice['mfi_invoice_no'] . '.pdf';
         }
         // Rechnungsmail ohne Rechnung wird nicht verschickt; die Vorabinformation geht auch ohne Anhang
         if ($postMailContext === 'bill' && $invoicePath === '')
@@ -245,7 +247,7 @@ foreach ($mailToArray as $userId => $usfUuid )
             // Rechnung als PDF
             if ($invoicePath !== '')
             {
-                $email->addAttachment($invoicePath, 'Rechnung_' . $invoice['mfi_invoice_no'] . '.pdf', 'base64', 'application/pdf');
+                $email->addAttachment($invoicePath, $attachmentName, 'base64', 'application/pdf');
             }
         }
         else

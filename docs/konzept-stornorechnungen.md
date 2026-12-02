@@ -39,7 +39,10 @@ Rücklastschriftgebühr und zahlt per Überweisung. Im Storno-Formular „Wie ge
 
 Versand: 2.1 Rechnungen versenden, Tabelle Überweisung; bei laufender Mahnung hängt die Mail die **Mahnung** statt der
 Rechnung an (`InvoiceService::paymentDocument()`), die Spalte Fälligkeit zeigt die Mahnfrist, der Druckstapel nimmt
-ebenfalls die Mahnung. Platzhalter für den Mailtext: `#dunning_date#`, `#dunning_due#`.
+ebenfalls die Mahnung. Ab 7.0.1 eigene Vorlagen „Mahnung Mitgliedsbeitrag“ / „Mahnung Arbeitsdienst“ (`PMBMAIL_DUNNING`,
+`PMBMAIL_DUNNING_AD`), wenn alle markierten Mitglieder eine laufende Mahnung haben; gemischt wird abgelehnt (getrennt
+versenden). Platzhalter: `#dunning_date#`, `#dunning_due#`, `#dunning_amount#` (offener Betrag mit Gebühr),
+`#dunning_link#`; Vereinskonto `#club_account_holder#`, `#club_iban#`, `#club_bic#`, `#club_bank#`.
 - Der Status der Rechnung wird weiter aus den Positionen berechnet (`InvoiceStatus`); ganz stornierte Rechnungen
   zeigen als PDF die ausgestellte Rechnung, die Storno-Fassung `_storniert` gibt es nur noch für alte Rechnungen ohne
   Stornorechnung.
@@ -60,7 +63,7 @@ ebenfalls die Mahnung. Platzhalter für den Mailtext: `#dunning_date#`, `#dunnin
 ## Offen
 
 - Versand der Stornorechnung per E-Mail (Vorlage, Platzhalter) und Druckstapel.
-- Eigene Mail-Vorlage „Mahnung“ (heute: Vorlage „Rechnung“ mit Mahnung als Anhang).
+- ~~Eigene Mail-Vorlage „Mahnung“~~ erledigt in 7.0.1.
 - „Nachlass zurücknehmen“ erzeugt eine Stornorechnung mit positivem Betrag; deren Text („erstatten wir“) passt dort
   nur bedingt.
 - Rechnungen und Stornorechnungen für Mitglieder auf der WordPress-Seite (API über `wpusersync`, kurzlebige Links).

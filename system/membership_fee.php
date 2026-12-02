@@ -1285,7 +1285,29 @@ try {
             <strong>#membernumber#</strong> - ' . $gL10n->get('PLG_MEMBERSHIPFEE_MEMBERNUMBER') . '<br />
             <strong>#invoice_no#</strong>, <strong>#invoice_date#</strong>, <strong>#invoice_due#</strong>, <strong>#invoice_amount#</strong> - ' . $gL10n->get('PLG_MEMBERSHIPFEE_VARIABLE_INVOICE') . '<br />
             <strong>#invoice_link#</strong> - ' . $gL10n->get('PLG_MEMBERSHIPFEE_VARIABLE_INVOICE_LINK') . '<br />
-            <strong>#dunning_date#</strong>, <strong>#dunning_due#</strong> - ' . $gL10n->get('PLG_MEMBERSHIPFEE_VARIABLE_DUNNING') . '</p>');
+            <strong>#dunning_date#</strong>, <strong>#dunning_due#</strong>, <strong>#dunning_amount#</strong>, <strong>#dunning_link#</strong> - ' . $gL10n->get('PLG_MEMBERSHIPFEE_VARIABLE_DUNNING') . '<br />
+            <strong>#club_account_holder#</strong>, <strong>#club_iban#</strong>, <strong>#club_bic#</strong>, <strong>#club_bank#</strong> - ' . $gL10n->get('PLG_MEMBERSHIPFEE_VARIABLE_CLUB_ACCOUNT') . '</p>');
+
+            // Vorlagen in der Reihenfolge von mf_mail_templates(): 2.1 Rechnungen versenden, dann 3.1 Manuelle Zahlungen.
+            // Eine leere Vorlage wird mit dem Standardtext der Sprachdatei vorbelegt und gespeichert.
+            $text = new Text($gDb);
+            foreach (mf_mail_templates() as $txtName => $template) {
+                $text->readDataByColumns(array(
+                    'txt_name' => $txtName,
+                    'txt_org_id' => $gCurrentOrgId
+                ));
+                if ($text->getValue('txt_text') == '') {
+                    $text->setValue('txt_text', mf_mail_template_text($txtName));
+                    $text->save();
+                    $text->readDataByColumns(array(
+                        'txt_name' => $txtName,
+                        'txt_org_id' => $gCurrentOrgId
+                    ));
+                }
+                $formEmailNotifications->addMultilineTextInput($template['post'], $template['label'], $text->getValue('txt_text'), 7, array(
+                    'helpTextId' => $template['help']
+                ));
+            }
 
             // Testbetrieb: alle E-Mails an eine Testadresse
             $formEmailNotifications->addInput('test_email', $gL10n->get('PLG_MEMBERSHIPFEE_TEST_EMAIL'), (string) ($pPreferences->config['Testbetrieb']['test_email'] ?? ''), array(
@@ -1293,89 +1315,6 @@ try {
                 'maxLength' => 100,
                 'helpTextId' => 'PLG_MEMBERSHIPFEE_TEST_EMAIL_DESC'
             ));
-
-            $text = new Text($gDb);
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_CONTRIBUTION_PAYMENTS',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            if ($text->getValue('txt_text') == '') {
-                // convert <br /> to a normal line feed
-                $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13) . chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_PMBMAIL_CONTRIBUTION_PAYMENTS'));
-                $text->setValue('txt_text', $value);
-                $text->save();
-                $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_CONTRIBUTION_PAYMENTS',
-                    'txt_org_id' => $gCurrentOrgId
-                ));
-            }
-            $formEmailNotifications->addMultilineTextInput('mail_text', $gL10n->get('PLG_MEMBERSHIPFEE_CONTRIBUTION_PAYMENTS_MAIL_TEXT'), $text->getValue('txt_text'), 7);
-
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_PRE_NOTIFICATION',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            if ($text->getValue('txt_text') == '') {
-                // convert <br /> to a normal line feed
-                $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13) . chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_PMBMAIL_PRE_NOTIFICATION'));
-                $text->setValue('txt_text', $value);
-                $text->save();
-                $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_PRE_NOTIFICATION',
-                    'txt_org_id' => $gCurrentOrgId
-                ));
-            }
-            $formEmailNotifications->addMultilineTextInput('pre_notification_text', $gL10n->get('PLG_MEMBERSHIPFEE_PRE_NOTIFICATION_MAIL_TEXT'), $text->getValue('txt_text'), 7);
-
-            // Vorabinformation Arbeitsdienst (Platzhalter aus den Arbeitsdienst-Feldern, siehe replace_emailparameter())
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_PRE_NOTIFICATION_AD',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            if ($text->getValue('txt_text') == '') {
-                $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13) . chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_PMBMAIL_PRE_NOTIFICATION_AD'));
-                $text->setValue('txt_text', $value);
-                $text->save();
-                $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_PRE_NOTIFICATION_AD',
-                    'txt_org_id' => $gCurrentOrgId
-                ));
-            }
-            $formEmailNotifications->addMultilineTextInput('pre_notification_ad_text', $gL10n->get('PLG_MEMBERSHIPFEE_WORK_PRE_NOTIFICATION_MAIL_TEXT'), $text->getValue('txt_text'), 7, array(
-                'helpTextId' => 'PLG_MEMBERSHIPFEE_WORK_PRE_NOTIFICATION_MAIL_TEXT_DESC'
-            ));
-
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_BILL',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            if ($text->getValue('txt_text') == '') {
-                // convert <br /> to a normal line feed
-                $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13) . chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_PMBMAIL_BILL'));
-                $text->setValue('txt_text', $value);
-                $text->save();
-                $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_BILL',
-                    'txt_org_id' => $gCurrentOrgId
-                ));
-            }
-            $formEmailNotifications->addMultilineTextInput('bill_text', $gL10n->get('PLG_MEMBERSHIPFEE_BILL_MAIL_TEXT'), $text->getValue('txt_text'), 7);
-
-            // Rechnung Arbeitsdienst
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_BILL_AD',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            if ($text->getValue('txt_text') == '') {
-                $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13) . chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_PMBMAIL_BILL_AD'));
-                $text->setValue('txt_text', $value);
-                $text->save();
-                $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_BILL_AD',
-                    'txt_org_id' => $gCurrentOrgId
-                ));
-            }
-            $formEmailNotifications->addMultilineTextInput('bill_ad_text', $gL10n->get('PLG_MEMBERSHIPFEE_BILL_AD_MAIL_TEXT'), $text->getValue('txt_text'), 7);
 
             $formEmailNotifications->addSubmitButton('btn_save_configurations', $gL10n->get('SYS_SAVE'), array(
                 'icon' => 'bi-check-lg',

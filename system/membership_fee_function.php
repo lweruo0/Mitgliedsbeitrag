@@ -315,43 +315,15 @@ try {
         case 'emailnotifications':
 
             $text = new Text($gDb);
-
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_CONTRIBUTION_PAYMENTS',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            $text->setValue('txt_text', $_POST['mail_text']);
-            $text->save();
-
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_PRE_NOTIFICATION',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            $text->setValue('txt_text', $_POST['pre_notification_text']);
-            $text->save();
-
-            if (isset($_POST['pre_notification_ad_text'])) {
+            foreach (mf_mail_templates() as $txtName => $template) {
+                if (!isset($_POST[$template['post']])) {
+                    continue;
+                }
                 $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_PRE_NOTIFICATION_AD',
+                    'txt_name' => $txtName,
                     'txt_org_id' => $gCurrentOrgId
                 ));
-                $text->setValue('txt_text', $_POST['pre_notification_ad_text']);
-                $text->save();
-            }
-
-            $text->readDataByColumns(array(
-                'txt_name' => 'PMBMAIL_BILL',
-                'txt_org_id' => $gCurrentOrgId
-            ));
-            $text->setValue('txt_text', $_POST['bill_text']);
-            $text->save();
-
-            if (isset($_POST['bill_ad_text'])) {
-                $text->readDataByColumns(array(
-                    'txt_name' => 'PMBMAIL_BILL_AD',
-                    'txt_org_id' => $gCurrentOrgId
-                ));
-                $text->setValue('txt_text', $_POST['bill_ad_text']);
+                $text->setValue('txt_text', $_POST[$template['post']]);
                 $text->save();
             }
 

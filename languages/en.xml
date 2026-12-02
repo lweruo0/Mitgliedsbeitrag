@@ -110,7 +110,7 @@
     <string name="PLG_MEMBERSHIPFEE_INVOICE_MAIL_NONE">Not sent, no invoice (please create it under 2.0 first):</string>
     <string name="PLG_MEMBERSHIPFEE_VARIABLE_INVOICE">Number, date, due date, amount of the most recent open invoice</string>
     <string name="PLG_MEMBERSHIPFEE_VARIABLE_INVOICE_LINK">Link to the invoice PDF (no login, valid for 1 year)</string>
-    <string name="PLG_MEMBERSHIPFEE_VARIABLE_DUNNING">Date and deadline of the dunning letter</string>
+    <string name="PLG_MEMBERSHIPFEE_VARIABLE_DUNNING">Dunning letter: date, deadline, open amount (incl. return debit fee) and link to the dunning letter (PDF, no login, valid 1 year)</string>
     <string name="PLG_MEMBERSHIPFEE_BILL_AD_MAIL_TEXT">Invoice work service</string>
     <string name="PLG_MEMBERSHIPFEE_PMBMAIL_BILL_AD">#subject# Invoice #invoice_no# work service\n#content# Dear member,\n\nplease find attached invoice #invoice_no# of #invoice_date# for #invoice_amount#.\n\nYou can also open it here:\n#invoice_link#\n\nKind regards\n#organization_long_name#</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_MISSING_HINT">#VAR1# member(s) have open positions without invoice. Create invoices under #VAR2#2.0 Create invoices#VAR3# before the pre-notification.</string>
@@ -965,4 +965,22 @@
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_DELETE_DESC">The fields listed above are deleted together with all values, the empty category 'Membership fee' and the columns in the plugin's view definitions. Applies to this organization. Mail texts with placeholders such as #fee# or #due_day# keep working.</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_CONFIRM">The former profile fields will be deleted permanently with all values. Continue?</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_DONE">#VAR1# former profile fields deleted: #VAR2#</string>
+    <string name="PLG_MEMBERSHIPFEE_VARIABLE_CLUB_ACCOUNT">Club account from the account data: account holder, IBAN, BIC, bank</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE">Pre-notification membership fee</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE_DESC">Table SEPA direct debit, collection membership fee: announces the direct debit (amount, date, mandate reference, creditor ID). Required before collection.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE_AD">Pre-notification work service</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE_AD_DESC">Table SEPA direct debit, collection work service: announces the direct debit of the work service fee. Required before collection.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL">Invoice membership fee</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL_DESC">Table transfer, collection membership fee: invoice to members paying by transfer, the PDF is attached.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL_AD">Invoice work service</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL_AD_DESC">Table transfer, collection work service: invoice for the work service fee, the PDF is attached.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING">Dunning letter membership fee</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING_DESC">Table transfer, collection membership fee, only members with a running dunning (after a return debit): the dunning letter is attached. Send invoices and dunning letters separately.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING_AD">Dunning letter work service</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING_AD_DESC">Like dunning letter membership fee, for the collection work service.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PAYMENTS">E-mail to members</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PAYMENTS_DESC">E-mail from the list of manual payments (both collections), e.g. as a payment reminder. No attachment.</string>
+    <string name="PLG_MEMBERSHIPFEE_EMAIL_MIXED_DUNNING">The selected members include #VAR1# with a running dunning and #VAR2# without. Dunning letters and invoices have their own texts: please send them separately (first select only the members with a dunning).</string>
+    <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING">#subject# Dunning letter for invoice #invoice_no# membership fee\n#content# Dear member,\n\nthe direct debit for invoice #invoice_no# of #invoice_date# could not be collected. Please find attached the dunning letter of #dunning_date#.\n\nPlease transfer the open amount of #dunning_amount# (invoice amount and return debit fee) by #dunning_due#, quoting the invoice number, to our account:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nYou can also download the dunning letter here:\n#dunning_link#\n\nKind regards\n#organization_long_name#</string>
+    <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING_AD">#subject# Dunning letter for invoice #invoice_no# work service\n#content# Dear member,\n\nthe direct debit for invoice #invoice_no# of #invoice_date# for work hours not performed could not be collected. Please find attached the dunning letter of #dunning_date#.\n\nPlease transfer the open amount of #dunning_amount# (invoice amount and return debit fee) by #dunning_due#, quoting the invoice number, to our account:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nYou can also download the dunning letter here:\n#dunning_link#\n\nKind regards\n#organization_long_name#</string>
 </resources>

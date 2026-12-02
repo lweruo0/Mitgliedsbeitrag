@@ -102,7 +102,6 @@ else
 }
 
 // Subject und Body erzeugen
-$text = new Text($gDb);
 
 // aufrufende Seite: pre_notification (2.1 Rechnungen versenden) oder payments.
 // In 2.1 waehlt die Tabelle den Text: SEPA-Einzug = Vorabinformation, Ueberweisung = Rechnung.
@@ -123,46 +122,46 @@ if ($mailContext === 'pre_notification' && $dispatchMethod === 'transfer')
     $mailContext = 'bill';
 }
 
-//abhaengig vom aufrufenden Modul Text einlesen
+//abhaengig vom aufrufenden Modul Text einlesen (Vorlagen siehe mf_mail_templates(); leer = Standardtext)
+$templateName = '';
+$isMembership = mf_collection_scope()->isMembership();
 if ($mailContext === 'pre_notification')
 {
-    // Arbeitsdienst: eigene Vorlage (Platzhalter #fee#, #due_day# usw. aus den Arbeitsdienst-Feldern)
-    $preNotificationKey = mf_collection_scope()->isMembership() ? 'PMBMAIL_PRE_NOTIFICATION' : 'PMBMAIL_PRE_NOTIFICATION_AD';
-    $text->readDataByColumns(array('txt_name' => $preNotificationKey, 'txt_org_id' => $gCurrentOrgId));
-    //wenn noch nichts drin steht (=> "Einstellungen" und "Sichern" wurde noch nicht aufgerufen), dann vorbelegen (aber nicht speichern)
-    if ($text->getValue('txt_text') == '')
-    {
-        // convert <br /> to a normal line feed
-        $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13).chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_' . $preNotificationKey));
-        $text->setValue('txt_text', $value);
-    }
+    $templateName = $isMembership ? 'PMBMAIL_PRE_NOTIFICATION' : 'PMBMAIL_PRE_NOTIFICATION_AD';
 }
 elseif ($mailContext === 'payments')
 {
-    $text->readDataByColumns(array('txt_name' => 'PMBMAIL_CONTRIBUTION_PAYMENTS', 'txt_org_id' => $gCurrentOrgId));
-    //wenn noch nichts drin steht (=> "Einstellungen" und "Sichern" wurde noch nicht aufgerufen), dann vorbelegen (aber nicht speichern)
-    if ($text->getValue('txt_text') == '')
-    {
-        // convert <br /> to a normal line feed
-        $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13).chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_PMBMAIL_CONTRIBUTION_PAYMENTS'));
-        $text->setValue('txt_text', $value);
-    }
+    $templateName = 'PMBMAIL_CONTRIBUTION_PAYMENTS';
 }
 elseif ($mailContext === 'bill')
 {
-    // Arbeitsdienst: eigene Vorlage fuer Rechnungen
-    $billKey = mf_collection_scope()->isMembership() ? 'PMBMAIL_BILL' : 'PMBMAIL_BILL_AD';
-    $text->readDataByColumns(array('txt_name' => $billKey, 'txt_org_id' => $gCurrentOrgId));
-    //wenn noch nichts drin steht (=> "Einstellungen" und "Sichern" wurde noch nicht aufgerufen), dann vorbelegen (aber nicht speichern)
-    if ($text->getValue('txt_text') == '')
+    // Mitglieder mit laufender Mahnung (nach Ruecklastschrift) bekommen die Mahnungsvorlage. Gemischt geht nicht,
+    // weil alle Empfaenger denselben Text erhalten: dann zuerst nur die Mahnungen markieren.
+    $recipients = $singleMail ? array((int) $user->getValue('usr_id')) : array_map('intval', array_keys($mailToArray));
+    $dunned = 0;
+    foreach ($recipients as $recipientId)
     {
-        // convert <br /> to a normal line feed
-        $value = preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13).chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_' . $billKey));
-        $text->setValue('txt_text', $value);
+        if (mf_dunning_running($recipientId, mf_collection_scope()))
+        {
+            $dunned++;
+        }
+    }
+    if ($dunned > 0 && $dunned < count($recipients))
+    {
+        $gMessage->show($gL10n->get('PLG_MEMBERSHIPFEE_EMAIL_MIXED_DUNNING', array($dunned, count($recipients) - $dunned)));
+        // => EXIT
+    }
+    if ($dunned > 0)
+    {
+        $templateName = $isMembership ? 'PMBMAIL_DUNNING' : 'PMBMAIL_DUNNING_AD';
+    }
+    else
+    {
+        $templateName = $isMembership ? 'PMBMAIL_BILL' : 'PMBMAIL_BILL_AD';
     }
 }
 
-$mailSrcText = $text->getValue('txt_text');
+$mailSrcText = $templateName !== '' ? mf_mail_template_text($templateName) : '';
 
 if ($singleMail)
 {

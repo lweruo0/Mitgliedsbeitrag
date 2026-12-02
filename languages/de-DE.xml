@@ -110,7 +110,7 @@
     <string name="PLG_MEMBERSHIPFEE_INVOICE_MAIL_NONE">Nicht gesendet, keine Rechnung (bitte zuerst unter 2.0 erstellen):</string>
     <string name="PLG_MEMBERSHIPFEE_VARIABLE_INVOICE">Rechnungsnummer, Rechnungsdatum, Fälligkeit, Rechnungsbetrag der zuletzt erstellten offenen Rechnung</string>
     <string name="PLG_MEMBERSHIPFEE_VARIABLE_INVOICE_LINK">Link zur Rechnung (PDF, ohne Anmeldung, 1 Jahr gültig)</string>
-    <string name="PLG_MEMBERSHIPFEE_VARIABLE_DUNNING">Datum und Frist der Mahnung</string>
+    <string name="PLG_MEMBERSHIPFEE_VARIABLE_DUNNING">Mahnung: Datum, Frist, offener Betrag (mit Rücklastschriftgebühr) und Link zur Mahnung (PDF, ohne Anmeldung, 1 Jahr gültig)</string>
     <string name="PLG_MEMBERSHIPFEE_BILL_AD_MAIL_TEXT">Rechnung Arbeitsdienst</string>
     <string name="PLG_MEMBERSHIPFEE_PMBMAIL_BILL_AD">#subject# Rechnung #invoice_no# Ersatzbeitrag Arbeitsdienst\n#content# Sehr geehrtes Mitglied,\n\nanbei erhalten Sie die Rechnung #invoice_no# vom #invoice_date# über #invoice_amount# für nicht geleistete Arbeitsstunden.\n\nSie können die Rechnung auch hier abrufen:\n#invoice_link#\n\nMit freundlichen Grüßen\n#organization_long_name#</string>
     <string name="PLG_MEMBERSHIPFEE_INVOICE_MISSING_HINT">#VAR1# Mitglied(er) haben offene Positionen ohne Rechnung. Rechnungen vor der Vorabinformation unter #VAR2#2.0 Rechnungen erstellen#VAR3# anlegen, damit sie angehängt werden können.</string>
@@ -965,4 +965,22 @@
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_DELETE_DESC">Gelöscht werden die oben genannten Felder mit allen Werten, die leere Kategorie „Mitgliedsbeitrag“ und die Spalten in den Ansichtsdefinitionen des Plugins. Gilt für diese Organisation. Mailtexte mit Platzhaltern wie #fee# oder #due_day# funktionieren weiter.</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_CONFIRM">Die früheren Profilfelder werden mit allen Werten endgültig gelöscht. Fortfahren?</string>
     <string name="PLG_MEMBERSHIPFEE_MIGRATION_7_DONE">#VAR1# frühere Profilfelder gelöscht: #VAR2#</string>
+    <string name="PLG_MEMBERSHIPFEE_VARIABLE_CLUB_ACCOUNT">Vereinskonto aus den Kontodaten: Kontoinhaber, IBAN, BIC, Bank</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE">Vorabinformation Mitgliedsbeitrag</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE_DESC">Tabelle SEPA-Einzug, Buchungskreis Mitgliedsbeitrag: kündigt die Lastschrift an (Betrag, Datum, Mandatsreferenz, Gläubiger-ID). Pflicht vor dem Einzug.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE_AD">Vorabinformation Arbeitsdienst</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PRE_AD_DESC">Tabelle SEPA-Einzug, Buchungskreis Arbeitsdienst: kündigt die Lastschrift des Ersatzbeitrags an. Pflicht vor dem Einzug.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL">Rechnung Mitgliedsbeitrag</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL_DESC">Tabelle Überweisung, Buchungskreis Mitgliedsbeitrag: Rechnung an Überweiser, das PDF hängt an.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL_AD">Rechnung Arbeitsdienst</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_BILL_AD_DESC">Tabelle Überweisung, Buchungskreis Arbeitsdienst: Rechnung über den Ersatzbeitrag, das PDF hängt an.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING">Mahnung Mitgliedsbeitrag</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING_DESC">Tabelle Überweisung, Buchungskreis Mitgliedsbeitrag, nur Mitglieder mit laufender Mahnung (nach Rücklastschrift): die Mahnung hängt an. Rechnungen und Mahnungen getrennt versenden.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING_AD">Mahnung Arbeitsdienst</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_DUNNING_AD_DESC">Wie Mahnung Mitgliedsbeitrag, für den Buchungskreis Arbeitsdienst.</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PAYMENTS">E-Mail an Mitglieder</string>
+    <string name="PLG_MEMBERSHIPFEE_MAILTPL_PAYMENTS_DESC">E-Mail aus der Liste der manuellen Zahlungen (beide Buchungskreise), z. B. als Zahlungserinnerung. Ohne Anhang.</string>
+    <string name="PLG_MEMBERSHIPFEE_EMAIL_MIXED_DUNNING">Unter den markierten Mitgliedern sind #VAR1# mit laufender Mahnung und #VAR2# ohne. Mahnungen und Rechnungen haben eigene Texte: bitte getrennt versenden (zuerst nur die Mitglieder mit Mahnung markieren).</string>
+    <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING">#subject# Mahnung zu Rechnung #invoice_no# Mitgliedsbeitrag\n#content# Sehr geehrtes Mitglied,\n\ndie Lastschrift zur Rechnung #invoice_no# vom #invoice_date# konnte nicht eingelöst werden. Anbei erhalten Sie die Mahnung vom #dunning_date#.\n\nBitte überweisen Sie den offenen Betrag von #dunning_amount# (Rechnungsbetrag und Rücklastschriftgebühr) bis zum #dunning_due# unter Angabe der Rechnungsnummer auf unser Konto:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nSie können die Mahnung auch hier abrufen:\n#dunning_link#\n\nMit freundlichen Grüßen\n#organization_long_name#</string>
+    <string name="PLG_MEMBERSHIPFEE_PMBMAIL_DUNNING_AD">#subject# Mahnung zu Rechnung #invoice_no# Ersatzbeitrag Arbeitsdienst\n#content# Sehr geehrtes Mitglied,\n\ndie Lastschrift zur Rechnung #invoice_no# vom #invoice_date# für nicht geleistete Arbeitsstunden konnte nicht eingelöst werden. Anbei erhalten Sie die Mahnung vom #dunning_date#.\n\nBitte überweisen Sie den offenen Betrag von #dunning_amount# (Rechnungsbetrag und Rücklastschriftgebühr) bis zum #dunning_due# unter Angabe der Rechnungsnummer auf unser Konto:\n#club_account_holder#, IBAN #club_iban#, BIC #club_bic#\n\nSie können die Mahnung auch hier abrufen:\n#dunning_link#\n\nMit freundlichen Grüßen\n#organization_long_name#</string>
 </resources>

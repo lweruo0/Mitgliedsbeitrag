@@ -2164,6 +2164,65 @@ function replace_sepadaten($tmptext)
 }
 
 /**
+ * E-Mail-Vorlagen in der Reihenfolge der Einstellungen: zuerst 2.1 Rechnungen versenden (Vorabinformation,
+ * Rechnung, Mahnung je Buchungskreis), dann 3.1 Manuelle Zahlungen.
+ *
+ * @return array<string, array{post: string, card: string, label: string, help: string}> txt_name => Angaben
+ */
+function mf_mail_templates(): array
+{
+    global $gL10n;
+
+    $dispatch = '2.1 ' . $gL10n->get('PLG_MEMBERSHIPFEE_MENU_DISPATCH');
+    $payments = '3.1 ' . $gL10n->get('PLG_MEMBERSHIPFEE_MENU_MANUAL_PAYMENTS');
+    $list = array(
+        'PMBMAIL_PRE_NOTIFICATION' => array('pre_notification_text', $dispatch, 'PRE'),
+        'PMBMAIL_PRE_NOTIFICATION_AD' => array('pre_notification_ad_text', $dispatch, 'PRE_AD'),
+        'PMBMAIL_BILL' => array('bill_text', $dispatch, 'BILL'),
+        'PMBMAIL_BILL_AD' => array('bill_ad_text', $dispatch, 'BILL_AD'),
+        'PMBMAIL_DUNNING' => array('dunning_text', $dispatch, 'DUNNING'),
+        'PMBMAIL_DUNNING_AD' => array('dunning_ad_text', $dispatch, 'DUNNING_AD'),
+        'PMBMAIL_CONTRIBUTION_PAYMENTS' => array('mail_text', $payments, 'PAYMENTS')
+    );
+    $result = array();
+    foreach ($list as $name => [$post, $card, $key]) {
+        $result[$name] = array(
+            'post' => $post,
+            'card' => $card,
+            'label' => $card . ': ' . $gL10n->get('PLG_MEMBERSHIPFEE_MAILTPL_' . $key),
+            'help' => 'PLG_MEMBERSHIPFEE_MAILTPL_' . $key . '_DESC'
+        );
+    }
+    return $result;
+}
+
+/**
+ * Text einer E-Mail-Vorlage; ist er leer, der Standardtext aus der Sprachdatei (nicht gespeichert).
+ */
+function mf_mail_template_text(string $name): string
+{
+    global $gDb, $gL10n, $gCurrentOrgId;
+
+    $text = new \Admidio\Infrastructure\Entity\Text($gDb);
+    $text->readDataByColumns(array('txt_name' => $name, 'txt_org_id' => $gCurrentOrgId));
+    $value = (string) $text->getValue('txt_text');
+    if ($value === '') {
+        $value = (string) preg_replace('/<br[[:space:]]*\/?[[:space:]]*>/', chr(13) . chr(10), $gL10n->get('PLG_MEMBERSHIPFEE_' . $name));
+    }
+    return $value;
+}
+
+/**
+ * Laeuft zur aktuellen Rechnung des Mitglieds eine Mahnung (nach Ruecklastschrift, noch nicht bezahlt)?
+ */
+function mf_dunning_running(int $usrId, CollectionScope $scope): bool
+{
+    $invoice = mf_current_invoice($usrId, $scope);
+    return $invoice !== null && (string) ($invoice['mfi_dunning_date'] ?? '') !== ''
+        && $invoice['status'] === \Plugins\MembershipFee\classes\Invoices\InvoiceStatus::OPEN;
+}
+
+/**
  * Ersetzt Parameter im E-Mail-Text
  *
  * @param string $text
@@ -2196,6 +2255,13 @@ function replace_emailparameter($text, $user)
     $text = preg_replace('/#mandate_id#/', $user->getValue('MANDATEID' . $gCurrentOrgId), $text);
     $text = preg_replace('/#mandate_date#/', $user->getValue('MANDATEDATE' . $gCurrentOrgId), $text);
     $text = preg_replace('/#creditor_id#/', $pPreferences->config['Kontodaten']['ci'], $text);
+    // Vereinskonto (Einstellungen → Kontodaten), z. B. fuer Ueberweiser
+    $text = str_replace(
+        array('#club_account_holder#', '#club_iban#', '#club_bic#', '#club_bank#'),
+        array((string) $pPreferences->config['Kontodaten']['inhaber'], (string) $pPreferences->config['Kontodaten']['iban'],
+            (string) $pPreferences->config['Kontodaten']['bic'], (string) $pPreferences->config['Kontodaten']['bank']),
+        $text
+    );
     $text = preg_replace('/#iban#/', $user->getValue('IBAN'), $text);
     $text = preg_replace('/#bic#/', $user->getValue('BIC'), $text);
     $text = preg_replace('/#bank#/', $user->getValue('BANK'), $text);
@@ -2216,6 +2282,12 @@ function replace_emailparameter($text, $user)
             $link = \Plugins\MembershipFee\classes\Invoices\PdfBridge::signedUrl((string) $invoice['mfi_invoice_no'], (string) $invoice['mfi_kind'],
                 \Plugins\MembershipFee\classes\Invoices\PdfBridge::TYPE_INVOICE, '+1 year');
         }
+        $dunning = $invoice !== null && (string) ($invoice['mfi_dunning_date'] ?? '') !== '';
+        $dunningLink = '';
+        if ($dunning && strpos($text, '#dunning_link#') !== false) {
+            $dunningLink = \Plugins\MembershipFee\classes\Invoices\PdfBridge::signedUrl((string) $invoice['mfi_invoice_no'], (string) $invoice['mfi_kind'],
+                \Plugins\MembershipFee\classes\Invoices\PdfBridge::TYPE_DUNNING, '+1 year');
+        }
         $values = array(
             '#invoice_no#' => $invoice['mfi_invoice_no'] ?? '',
             '#invoice_date#' => $invoice !== null ? mf_format_date($invoice['mfi_invoice_date']) : '',
@@ -2223,7 +2295,10 @@ function replace_emailparameter($text, $user)
             '#invoice_amount#' => $invoice !== null ? mf_format_amount($invoice['mfi_amount']) : '',
             '#invoice_link#' => $link,
             '#dunning_date#' => $invoice !== null ? mf_format_date($invoice['mfi_dunning_date'] ?? '') : '',
-            '#dunning_due#' => $invoice !== null ? mf_format_date($invoice['mfi_dunning_due'] ?? '') : ''
+            '#dunning_due#' => $invoice !== null ? mf_format_date($invoice['mfi_dunning_due'] ?? '') : '',
+            // offener Betrag der Rechnung (mit Ruecklastschriftgebuehr), Link zur Mahnung
+            '#dunning_amount#' => $dunning ? mf_format_amount($invoice['open_amount'] ?? 0) : '',
+            '#dunning_link#' => $dunningLink
         );
         $text = str_replace(array_keys($values), array_values($values), $text);
     }
