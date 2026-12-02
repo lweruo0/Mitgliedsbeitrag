@@ -29,7 +29,8 @@ Klick prüft WordPress Anmeldung und Nonce, holt das PDF signiert (HMAC) aus Adm
 
 - `listInvoices($uuid)`: alle Rechnungen des Mitglieds (aktuelle Organisation), neueste zuerst. Je Rechnung Nummer,
   Art (`beitrag`, `arbeitsdienst`), Jahr, Datum, Fälligkeit, Betrag, offener Betrag, Status (`offen`, `im_einzug`,
-  `bezahlt`, `storniert`), Zahlungsart, `dunning` (Mahnung läuft) und die Belege:
+  `bezahlt`, `storniert`), Zahlungsart, `payment` (`sepa` oder `transfer`, tatsächlicher Zahlweg nach Verschieben/Mahnung;
+  bei `sepa` ist `due_date` der Einzugstag), `dunning` (Mahnung läuft) und die Belege:
   - `rechnung` – die ausgestellte Rechnung (vor 7.0.0 stornierte Rechnungen ohne Stornorechnung: Fassung mit Vermerk),
   - `mahnung` – nach Rücklastschrift (Datum, Frist),
   - `storno` – je Stornorechnung (Nummer, Datum, Betrag negativ, Grund).

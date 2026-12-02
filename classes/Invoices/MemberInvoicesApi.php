@@ -172,9 +172,26 @@ final class MemberInvoicesApi
             'open_amount' => (float) $invoice['open_amount'],
             'status' => $status,
             'method' => (string) ($invoice['mfi_method'] ?? ''),
+            // tatsaechlicher Zahlweg: Lastschrift, ausser das Mitglied ist fuer das Jahr auf Ueberweisung umgestellt
+            // (Verschieben, Mahnung nach Ruecklastschrift); bei sepa ist due_date der Einzugstag
+            'payment' => self::payment($invoice),
             'dunning' => $dunning && $status !== InvoiceStatus::PAID && $status !== InvoiceStatus::CANCELLED,
             'documents' => $documents,
         );
+    }
+
+    /**
+     * Zahlweg der Rechnung: sepa oder transfer.
+     *
+     * @param array<string, mixed> $invoice Zeile aus InvoiceStore
+     */
+    private static function payment(array $invoice): string
+    {
+        if ((string) ($invoice['mfi_method'] ?? '') !== InvoicePlanner::METHOD_SEPA) {
+            return 'transfer';
+        }
+        $override = PaymentMethodStore::get((int) $invoice['mfi_usr_id'], (int) $invoice['mfi_year'], (string) $invoice['mfi_kind']);
+        return $override === InvoicePlanner::METHOD_MANUAL ? 'transfer' : 'sepa';
     }
 
     /**
