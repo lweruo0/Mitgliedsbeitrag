@@ -1309,6 +1309,14 @@ try {
                 ));
             }
 
+            // Antwortadresse (Reply-To) der Mails an Mitglieder
+            $formEmailNotifications->addInput('reply_to', $gL10n->get('PLG_MEMBERSHIPFEE_REPLY_TO'), (string) ($pPreferences->config['E-Mail']['reply_to'] ?? ''), array(
+                'type' => 'email',
+                'maxLength' => 100,
+                'placeholder' => (string) $gSettingsManager->getString('mail_sendmail_address'),
+                'helpTextId' => 'PLG_MEMBERSHIPFEE_REPLY_TO_DESC'
+            ));
+
             // Testbetrieb: alle E-Mails an eine Testadresse
             $formEmailNotifications->addInput('test_email', $gL10n->get('PLG_MEMBERSHIPFEE_TEST_EMAIL'), (string) ($pPreferences->config['Testbetrieb']['test_email'] ?? ''), array(
                 'type' => 'email',

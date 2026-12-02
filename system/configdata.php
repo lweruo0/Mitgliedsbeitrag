@@ -112,6 +112,11 @@ $config_default['Testbetrieb'] = array(
     'test_email' => ''
 );
 
+// Antwortadresse (Reply-To) der E-Mails an Mitglieder (leer = Absenderadresse aus den Admidio-Einstellungen)
+$config_default['E-Mail'] = array(
+    'reply_to' => ''
+);
+
 // Rechnungen (Zahlungsziel in Tagen fuer Ueberweiser und fuer die Mahnfrist)
 $config_default['Rechnung'] = array(
     'zahlungsziel' => 14

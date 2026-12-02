@@ -286,46 +286,12 @@ $form->addInput('namefrom', $gL10n->get('SYS_YOUR_NAME'), $gCurrentUser->getValu
     array('maxLength' => 50, 'property' => HtmlForm::FIELD_DISABLED)
 );
 
-//Auswahlmöglichkeit für Sender-EMail-Adresse (falls es mehrere gibt)
-$sql = 'SELECT COUNT(*) AS count
-          FROM '.TBL_USER_FIELDS.'
-    INNER JOIN '. TBL_USER_DATA .'
-            ON usd_usf_id = usf_id
-         WHERE usf_type = \'EMAIL\'
-           AND usd_usr_id = ? -- $gCurrentUserId
-           AND usd_value IS NOT NULL';
-
-$pdoStatement = $gDb->queryPrepared($sql, array($gCurrentUserId));
-$possibleEmails = $pdoStatement->fetchColumn();
-
-if($possibleEmails > 1)
-{
-    $sqlData = array();
-    $sqlData['query'] = 'SELECT email.usd_value AS ID, email.usd_value AS email
-                           FROM '.TBL_USERS.'
-                     INNER JOIN '.TBL_USER_DATA.' AS email
-                             ON email.usd_usr_id = usr_id
-                            AND LENGTH(email.usd_value) > 0
-                     INNER JOIN '.TBL_USER_FIELDS.' AS field
-                             ON field.usf_id = email.usd_usf_id
-                            AND field.usf_type = \'EMAIL\'
-                          WHERE usr_id = ? -- $gCurrentUserId
-                            AND usr_valid = true
-                       GROUP BY email.usd_value, email.usd_value';
-    $sqlData['params'] = array($gCurrentUserId);
-
-    $form->addSelectBoxFromSql(
-        'mailfrom', $gL10n->get('SYS_YOUR_EMAIL'), $gDb, $sqlData,
-        array('maxLength' => 50, 'defaultValue' => $formValues['mailfrom'], 'showContextDependentFirstEntry' => false)
-    );
-}
-else
-{
-    $form->addInput(
-        'mailfrom', $gL10n->get('SYS_YOUR_EMAIL'), $formValues['mailfrom'],
-        array('maxLength' => 50, 'property' => HtmlForm::FIELD_DISABLED)
-    );
-}
+// Antwortadresse der Mails an Mitglieder: fest aus der Einstellung (E-Mail-Benachrichtigungen), siehe mf_reply_to()
+$replyTo = mf_reply_to();
+$form->addInput(
+    'mailfrom', $gL10n->get('PLG_MEMBERSHIPFEE_REPLY_TO'), $replyTo['email'],
+    array('maxLength' => 50, 'property' => HtmlForm::FIELD_DISABLED, 'helpTextId' => 'PLG_MEMBERSHIPFEE_REPLY_TO_DESC')
+);
 
 $form->addCheckbox('carbon_copy', $gL10n->get('SYS_SEND_COPY'), $formValues['carbon_copy']);
 

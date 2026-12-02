@@ -37,8 +37,10 @@ $getUserUuid = admFuncVariableIsValid($_GET, 'user_uuid', 'string');
 $getUsfUuid  = admFuncVariableIsValid($_GET, 'usf_uuid', 'string');
 
 // Check form values
-$postFrom                  = admFuncVariableIsValid($_POST, 'mailfrom', 'string', array('defaultValue' => $gCurrentUser->getValue('EMAIL')));
-$postName                  = admFuncVariableIsValid($_POST, 'namefrom', 'string', array('defaultValue' => $gCurrentUser->getValue('FIRST_NAME'). ' '. $gCurrentUser->getValue('LAST_NAME')));
+// Antwortadresse immer aus der Einstellung (nicht die Adresse des angemeldeten Benutzers), siehe mf_reply_to()
+$replyTo                   = mf_reply_to();
+$postFrom                  = $replyTo['email'];
+$postName                  = $replyTo['name'];
 $postSubject               = StringUtils::strStripTags($_POST['msg_subject']); 
 $postBody                  = admFuncVariableIsValid($_POST, 'msg_body', 'html');
 $postDeliveryConfirmation  = admFuncVariableIsValid($_POST, 'delivery_confirmation', 'bool');

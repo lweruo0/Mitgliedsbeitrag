@@ -334,6 +334,14 @@ try {
                 break;
             }
             $pPreferences->config['Testbetrieb']['test_email'] = $testEmail;
+
+            // Antwortadresse: leer = Absenderadresse aus den Admidio-Einstellungen
+            $replyTo = trim((string) ($_POST['reply_to'] ?? ''));
+            if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL) === false) {
+                $ret = $gL10n->get('PLG_MEMBERSHIPFEE_REPLY_TO_INVALID');
+                break;
+            }
+            $pPreferences->config['E-Mail']['reply_to'] = $replyTo;
             break;
 
         default:

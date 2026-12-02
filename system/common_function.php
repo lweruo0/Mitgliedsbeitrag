@@ -2402,6 +2402,34 @@ function mf_test_email(): string
 }
 
 /**
+ * Antwortadresse (Reply-To) der E-Mails an Mitglieder: Einstellung „Antwortadresse“, sonst die Absenderadresse aus
+ * den Admidio-Einstellungen (mail_sendmail_address), erst dann die Adresse des angemeldeten Benutzers.
+ *
+ * @return array{email: string, name: string}
+ */
+function mf_reply_to(): array
+{
+    global $pPreferences, $gSettingsManager, $gCurrentUser, $gCurrentOrganization;
+
+    $config = ($pPreferences instanceof ConfigTable) ? $pPreferences->config : null;
+    if ($config === null) {
+        $preferences = new ConfigTable();
+        $preferences->read();
+        $config = $preferences->config;
+    }
+    $name = trim((string) $gSettingsManager->getString('mail_sendmail_name'));
+    $name = $name !== '' ? $name : (string) $gCurrentOrganization->getValue('org_longname');
+    foreach (array((string) ($config['E-Mail']['reply_to'] ?? ''), (string) $gSettingsManager->getString('mail_sendmail_address')) as $candidate) {
+        $candidate = trim($candidate);
+        if (filter_var($candidate, FILTER_VALIDATE_EMAIL) !== false) {
+            return array('email' => $candidate, 'name' => $name);
+        }
+    }
+    return array('email' => (string) $gCurrentUser->getValue('EMAIL'),
+        'name' => trim($gCurrentUser->getValue('FIRST_NAME') . ' ' . $gCurrentUser->getValue('LAST_NAME')));
+}
+
+/**
  * Tatsaechlicher Empfaenger einer E-Mail: im Testbetrieb der Testempfaenger, der Betreff nennt dann den
  * eigentlichen Empfaenger.
  *
